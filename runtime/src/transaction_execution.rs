@@ -230,7 +230,14 @@ fn do_get_first_error<T, Tx: TransactionWithMeta>(
     for (result, transaction) in results.iter().zip(batch.sanitized_transactions()) {
         if let Err(err) = result {
             if first_err.is_none() {
-                first_err = Some((Err(err.clone()), *transaction.signature()));
+                // TODO(#763): report transactions with typed signatures by
+                // their transaction ID.
+                let signature = transaction
+                    .signature()
+                    .as_ed25519()
+                    .copied()
+                    .unwrap_or_default();
+                first_err = Some((Err(err.clone()), signature));
             }
             warn!("Unexpected validator error: {err:?}, transaction: {transaction:?}");
             datapoint_error!(

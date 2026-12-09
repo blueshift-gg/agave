@@ -31,7 +31,6 @@ crossbeam-channel = { workspace = true }
 log = { workspace = true }
 num_cpus = { workspace = true }
 rayon = { workspace = true }
-smallvec = { workspace = true }
 solana-address = { workspace = true }
 solana-bls-signatures = { workspace = true }
 solana-clock = { workspace = true }
@@ -45,6 +44,7 @@ solana-runtime-transaction = { workspace = true }
 solana-sha256-hasher = { workspace = true }
 solana-signature = { workspace = true }
 solana-transaction = { workspace = true, features = ["wincode"] }
+solana-typed-signature = { workspace = true, features = ["verify"] }
 solana-transaction-error = { workspace = true }
 thiserror = { workspace = true }
 wincode = { workspace = true }

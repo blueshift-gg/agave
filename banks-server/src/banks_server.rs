@@ -209,7 +209,11 @@ impl Banks for BanksServer {
             .root_bank()
             .get_blockhash_last_valid_block_height(blockhash)
             .unwrap();
-        let signature = transaction.signatures.first().cloned().unwrap_or_default();
+        let signature = transaction
+            .signatures
+            .first()
+            .and_then(|signature| signature.as_ed25519().copied())
+            .unwrap_or_default();
         let info = TransactionInfo::new(
             message_hash,
             signature,
@@ -323,10 +327,15 @@ impl Banks for BanksServer {
             .bank(commitment)
             .get_blockhash_last_valid_block_height(&blockhash)
             .unwrap();
-        let signature = sanitized_transaction.signature();
+        // TODO(#763): track transactions with typed signatures by their
+        // transaction ID.
+        let signature = *sanitized_transaction
+            .signature()
+            .as_ed25519()
+            .expect("transaction's first signature is Ed25519");
         let info = TransactionInfo::new(
             *message_hash,
-            *signature,
+            signature,
             blockhash,
             wire_transaction,
             last_valid_block_height,
@@ -335,7 +344,7 @@ impl Banks for BanksServer {
             None,
         );
         self.transaction_sender.send(info).unwrap();
-        self.poll_signature_status(signature, &blockhash, last_valid_block_height, commitment)
+        self.poll_signature_status(&signature, &blockhash, last_valid_block_height, commitment)
             .await
     }
 

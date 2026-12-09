@@ -300,7 +300,7 @@ mod test {
         solana_compute_budget_interface::ComputeBudgetInstruction,
         solana_hash::Hash,
         solana_keypair::Keypair,
-        solana_message::{Message, v1::MAX_TRANSACTION_SIZE},
+        solana_message::Message,
         solana_pubkey::Pubkey,
         solana_runtime_transaction::{
             runtime_transaction::RuntimeTransaction,
@@ -630,8 +630,10 @@ mod test {
 
     #[test]
     fn test_default_entry_bytes_target_exceeds_max_transaction_size() {
+        // A v2 transaction (SIMD-0759) of up to 8192 bytes may exceed the
+        // target, in which case it is scheduled in a batch of its own.
         assert!(
-            ENTRY_OVERHEAD_BYTES + (MAX_TRANSACTION_SIZE as u64)
+            ENTRY_OVERHEAD_BYTES + (solana_runtime_transaction::MAX_V1_TRANSACTION_SIZE as u64)
                 < GreedySchedulerConfig::default().target_entry_bytes_per_batch
         );
     }

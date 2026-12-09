@@ -50,7 +50,7 @@ use {
         instruction::{self as loader_v3_instruction, MINIMUM_EXTEND_PROGRAM_BYTES},
         state::UpgradeableLoaderState,
     },
-    solana_message::{VersionedMessage, v1::MAX_TRANSACTION_SIZE},
+    solana_message::VersionedMessage,
     solana_packet::PACKET_DATA_SIZE,
     solana_program_runtime::{
         deploy::morph_into_deployment_environment, execution_budget::SVMTransactionExecutionBudget,
@@ -92,6 +92,10 @@ use {
         time::Duration,
     },
 };
+
+/// Maximum serialized v1 transaction size, in bytes. SIMD-0742 raises this to
+/// 8192 once activated.
+const MAX_TRANSACTION_SIZE: usize = 4096;
 
 pub const CLOSE_PROGRAM_WARNING: &str = "WARNING! Closed programs cannot be recreated at the same \
                                          program id. Once a program is closed, it can never be \
@@ -2669,7 +2673,8 @@ pub fn calculate_max_chunk_size(baseline_msg: VersionedMessage) -> usize {
         signatures: vec![
             Signature::default();
             baseline_msg.header().num_required_signatures as usize
-        ],
+        ]
+        .into(),
         message: baseline_msg,
     })
     .unwrap() as usize;
@@ -3517,7 +3522,8 @@ mod tests {
                 signatures: vec![
                     Signature::default();
                     message.header().num_required_signatures as usize
-                ],
+                ]
+                .into(),
                 message: message.clone(),
             };
             assert!(

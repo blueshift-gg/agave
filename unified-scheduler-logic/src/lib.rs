@@ -1617,7 +1617,7 @@ mod tests {
         )
         .unwrap();
         let versioned_transaction = VersionedTransaction {
-            signatures: vec![Signature::default()],
+            signatures: vec![Signature::default()].into(),
             message: VersionedMessage::V0(message),
         };
         let data: Bytes = Bytes::from(wincode::serialize(&versioned_transaction).unwrap());
@@ -1701,12 +1701,12 @@ mod tests {
     #[test_matrix([Capability::FifoQueueing, Capability::PriorityQueueing])]
     fn test_create_task(capability: Capability) {
         let sanitized = simplest_transaction();
-        let signature = *sanitized.signature();
+        let signature = *sanitized.signature().as_ed25519().unwrap();
         let task = SchedulingStateMachine::create_task(sanitized, 3, &mut |_| {
             UsageQueue::new(&capability)
         });
         assert_eq!(task.task_id(), 3);
-        assert_eq!(task.transaction().signature(), &signature);
+        assert_eq!(task.transaction().signature(), signature);
     }
 
     #[test_matrix([Capability::FifoQueueing, Capability::PriorityQueueing])]

@@ -236,7 +236,13 @@ impl CompletedDataSetsService {
 
         for entry in entries {
             for tx in &entry.transactions {
-                let Some(signature) = tx.signatures.first() else {
+                // TODO(#763): notify transactions with typed signatures by
+                // their transaction ID.
+                let Some(signature) = tx
+                    .signatures
+                    .first()
+                    .and_then(|signature| signature.as_ed25519().copied())
+                else {
                     continue;
                 };
 
@@ -266,7 +272,7 @@ impl CompletedDataSetsService {
                     slot,
                     completed_data_set_starting_shred_index,
                     completed_data_set_ending_shred_index_exclusive,
-                    signature,
+                    &signature,
                     tx,
                     loaded_addresses.as_ref(),
                 );
@@ -280,9 +286,11 @@ impl CompletedDataSetsService {
         entries
             .into_iter()
             .flat_map(|e| {
-                e.transactions
-                    .into_iter()
-                    .filter_map(|mut t| t.signatures.drain(..).next())
+                e.transactions.into_iter().filter_map(|t| {
+                    t.signatures
+                        .first()
+                        .and_then(|signature| signature.as_ed25519().copied())
+                })
             })
             .collect::<Vec<Signature>>()
     }
@@ -327,6 +335,7 @@ pub mod test {
         solana_signature::Signature,
         solana_signer::Signer,
         solana_transaction::{Transaction, versioned::VersionedTransaction},
+        solana_typed_signature::TypedSignatures,
         std::sync::{
             Arc, Mutex, RwLock,
             atomic::{AtomicBool, AtomicU64, Ordering},
@@ -470,7 +479,7 @@ pub mod test {
             Vec::new(),
         ));
         let unsigned_tx = VersionedTransaction {
-            signatures: vec![],
+            signatures: TypedSignatures::new(),
             message: VersionedMessage::Legacy(Message::new(&[], None)),
         };
         let entries = vec![
@@ -497,13 +506,31 @@ pub mod test {
             notifications[0].completed_data_set_ending_shred_index_exclusive,
             9
         );
-        assert_eq!(notifications[0].signature, legacy_vote_tx.signatures[0]);
+        assert_eq!(
+            notifications[0].signature,
+            legacy_vote_tx
+                .signatures
+                .get(0)
+                .unwrap()
+                .as_ed25519()
+                .copied()
+                .unwrap()
+        );
         assert_eq!(notifications[1].completed_data_set_starting_shred_index, 7);
         assert_eq!(
             notifications[1].completed_data_set_ending_shred_index_exclusive,
             9
         );
-        assert_eq!(notifications[1].signature, legacy_tx.signatures[0]);
+        assert_eq!(
+            notifications[1].signature,
+            legacy_tx
+                .signatures
+                .get(0)
+                .unwrap()
+                .as_ed25519()
+                .copied()
+                .unwrap()
+        );
         assert!(
             notifications
                 .iter()

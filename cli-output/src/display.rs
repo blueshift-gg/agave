@@ -17,13 +17,13 @@ use {
     },
     solana_packet::PACKET_DATA_WINCODE_CONFIG,
     solana_pubkey::Pubkey,
-    solana_signature::Signature,
     solana_stake_interface as stake,
     solana_transaction::versioned::{TransactionVersion, VersionedTransaction},
     solana_transaction_status_client_types::{
         Rewards, UiReturnDataEncoding, UiTransactionError, UiTransactionReturnData,
         UiTransactionStatusMeta,
     },
+    solana_typed_signature::TypedSignatures,
     spl_memo_interface::{
         v1::id as spl_memo_v1_id, v3::id as spl_memo_v3_id, v4::id as spl_memo_v4_id,
     },
@@ -371,7 +371,7 @@ fn write_recent_blockhash<W: io::Write>(
 
 fn write_signatures<W: io::Write>(
     w: &mut W,
-    signatures: &[Signature],
+    signatures: &TypedSignatures,
     sigverify_status: Option<&[CliSignatureVerificationStatus]>,
     prefix: &str,
 ) -> io::Result<()> {
@@ -385,7 +385,7 @@ fn write_signatures<W: io::Write>(
     {
         writeln!(
             w,
-            "{prefix}Signature {signature_index}: {signature:?}{sigverify_status}",
+            "{prefix}Signature {signature_index}: {signature}{sigverify_status}",
         )?;
     }
     Ok(())

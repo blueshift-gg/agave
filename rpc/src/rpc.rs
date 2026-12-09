@@ -3357,7 +3357,19 @@ pub mod rpc_full {
             let transaction = resolve_transaction_view(sanitized_transaction_view, preflight_bank)?;
             let blockhash = *transaction.recent_blockhash();
             let message_hash = *transaction.message_hash();
-            let signature = *transaction.signature();
+            // TODO(#763): a v2 transaction with a typed fee payer has no Ed25519
+            // signature to identify it. Until the transaction ID discussion settles
+            // on a replacement, such transactions are retried under a key derived
+            // from their message hash, which is returned as their identifier.
+            let (signature, id) = match transaction.signature().as_ed25519() {
+                Some(signature) => (*signature, signature.to_string()),
+                None => {
+                    let mut key = [0u8; 64];
+                    key[..32].copy_from_slice(message_hash.as_ref());
+                    key[32..].copy_from_slice(message_hash.as_ref());
+                    (Signature::from(key), message_hash.to_string())
+                }
+            };
 
             let mut last_valid_block_height = preflight_bank
                 .get_blockhash_last_valid_block_height(&blockhash)
@@ -3461,6 +3473,7 @@ pub mod rpc_full {
                 durable_nonce_info,
                 max_retries,
             )
+            .map(|_| id)
         }
 
         fn simulate_transaction(
@@ -3853,7 +3866,7 @@ fn rpc_perf_sample_from_perf_sample(slot: u64, sample: PerfSample) -> RpcPerfSam
 const MAX_BASE58_SIZE: usize = 1683; // Golden, bump if PACKET_DATA_SIZE changes
 // Cap base64 based on the largest supported transaction version,
 // which is v1 (4096 bytes).
-const MAX_BASE64_SIZE: usize = 5464; // ceil(4096 / 3) * 4
+const MAX_BASE64_SIZE: usize = 10924; // ceil(8192 / 3) * 4
 // Legacy/v0 transactions are still capped at PACKET_DATA_SIZE (1232 bytes).
 const MAX_BASE64_LEGACY_SIZE: usize = 1644; // ceil(1232 / 3) * 4
 
@@ -3887,7 +3900,10 @@ fn decode_wire(encoded: String, encoding: TransactionBinaryEncoding) -> Result<V
                 .get(..2)
                 .is_some_and(|p| p >= V1_BASE64_PREFIX_LOWER_BOUND)
             {
-                (MAX_BASE64_SIZE, solana_message::v1::MAX_TRANSACTION_SIZE)
+                (
+                    MAX_BASE64_SIZE,
+                    solana_runtime_transaction::MAX_V2_TRANSACTION_SIZE,
+                )
             } else {
                 (MAX_BASE64_LEGACY_SIZE, PACKET_DATA_SIZE)
             };
@@ -4505,10 +4521,26 @@ pub mod tests {
             let mut signatures = Vec::new();
             let legacy_tx =
                 VersionedTransaction::try_new(legacy_message, &[&self.mint_keypair]).unwrap();
-            signatures.push(legacy_tx.signatures[0]);
+            signatures.push(
+                legacy_tx
+                    .signatures
+                    .get(0)
+                    .unwrap()
+                    .as_ed25519()
+                    .copied()
+                    .unwrap(),
+            );
             let version_0_tx =
                 VersionedTransaction::try_new(version_0_message, &[&self.mint_keypair]).unwrap();
-            signatures.push(version_0_tx.signatures[0]);
+            signatures.push(
+                version_0_tx
+                    .signatures
+                    .get(0)
+                    .unwrap()
+                    .as_ed25519()
+                    .copied()
+                    .unwrap(),
+            );
             let entry1 = next_versioned_entry(&recent_blockhash, 1, vec![legacy_tx]);
             let entry2 = next_versioned_entry(&entry1.hash, 1, vec![version_0_tx]);
             let entries = vec![entry1, entry2];
@@ -9298,7 +9330,7 @@ pub mod tests {
         assert_eq!(tx58.len(), MAX_BASE58_SIZE);
 
         // Base64 is sized for the largest supported transaction version (v1).
-        let ff_tx64_input = vec![0xffu8; solana_message::v1::MAX_TRANSACTION_SIZE];
+        let ff_tx64_input = vec![0xffu8; solana_runtime_transaction::MAX_V2_TRANSACTION_SIZE];
         let tx64 = BASE64_STANDARD.encode(&ff_tx64_input);
         assert_eq!(tx64.len(), MAX_BASE64_SIZE);
     }
@@ -9322,7 +9354,7 @@ pub mod tests {
     #[test]
     fn test_decode_and_deserialize_too_large_encoded_base64_v1_payload_fails() {
         // +3 because +2 still fits in base64 encoded worst-case
-        let too_big = solana_message::v1::MAX_TRANSACTION_SIZE + 3;
+        let too_big = solana_runtime_transaction::MAX_V2_TRANSACTION_SIZE + 3;
         let mut tx_ser = vec![0xffu8; too_big];
         tx_ser[0] = solana_message::v1::V1_PREFIX;
 
@@ -9333,7 +9365,7 @@ pub mod tests {
             Error::invalid_params(format!(
                 "base64 encoded data too large: {tx64_len} bytes (max: encoded/raw \
                  {MAX_BASE64_SIZE}/{})",
-                solana_message::v1::MAX_TRANSACTION_SIZE,
+                solana_runtime_transaction::MAX_V2_TRANSACTION_SIZE,
             ))
         );
     }
@@ -9417,7 +9449,7 @@ pub mod tests {
     fn test_decode_and_deserialize_v1_sized_payload_passes_size_checks() {
         // V1-prefixed payload at the V1 max size. Random bytes will fail
         // wincode deserialization, but should pass the size gates.
-        let mut tx_ser = vec![0xffu8; solana_message::v1::MAX_TRANSACTION_SIZE];
+        let mut tx_ser = vec![0xffu8; solana_runtime_transaction::MAX_V2_TRANSACTION_SIZE];
         tx_ser[0] = solana_message::v1::V1_PREFIX;
 
         let tx64 = BASE64_STANDARD.encode(&tx_ser);
@@ -9438,7 +9470,7 @@ pub mod tests {
     #[test]
     fn test_decode_and_deserialize_v1_oversize_payload_fails() {
         // V1-prefixed payload one byte over the V1 max.
-        let too_big = solana_message::v1::MAX_TRANSACTION_SIZE + 1;
+        let too_big = solana_runtime_transaction::MAX_V2_TRANSACTION_SIZE + 1;
         let mut tx_ser = vec![0xffu8; too_big];
         tx_ser[0] = solana_message::v1::V1_PREFIX;
 
@@ -9447,7 +9479,7 @@ pub mod tests {
             decode_wire(tx64, TransactionBinaryEncoding::Base64).unwrap_err(),
             Error::invalid_params(format!(
                 "decoded data too large: {too_big} bytes (max: {} bytes)",
-                solana_message::v1::MAX_TRANSACTION_SIZE,
+                solana_runtime_transaction::MAX_V2_TRANSACTION_SIZE,
             ))
         );
     }

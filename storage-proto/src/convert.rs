@@ -21,6 +21,7 @@ use {
         TransactionTokenBalance, TransactionWithStatusMeta, VersionedConfirmedBlock,
         VersionedTransactionWithStatusMeta,
     },
+    solana_typed_signature::TypedSignatures,
     std::{
         convert::{TryFrom, TryInto},
         str::FromStr,
@@ -289,14 +290,30 @@ impl From<Transaction> for generated::Transaction {
     }
 }
 
+/// Returns true if the message is v2, whose signatures are typed (SIMD-0759).
+fn has_typed_signatures(message: &VersionedMessage) -> bool {
+    matches!(message, VersionedMessage::V2(_))
+}
+
 impl From<VersionedTransaction> for generated::Transaction {
     fn from(value: VersionedTransaction) -> Self {
-        Self {
-            signatures: value
+        // Typed signatures are stored with their scheme prefix, so they can be
+        // parsed back. Other transactions store bare Ed25519 signatures.
+        let signatures = if has_typed_signatures(&value.message) {
+            value
                 .signatures
-                .into_iter()
-                .map(|signature| <Signature as AsRef<[u8]>>::as_ref(&signature).into())
-                .collect(),
+                .prefixed_entries()
+                .map(<[u8]>::to_vec)
+                .collect()
+        } else {
+            value
+                .signatures
+                .iter()
+                .map(|signature| signature.data().to_vec())
+                .collect()
+        };
+        Self {
+            signatures,
             message: Some(value.message.into()),
         }
     }
@@ -304,14 +321,21 @@ impl From<VersionedTransaction> for generated::Transaction {
 
 impl From<generated::Transaction> for VersionedTransaction {
     fn from(value: generated::Transaction) -> Self {
-        Self {
-            signatures: value
+        let message: VersionedMessage = value.message.expect("message is required").into();
+        let signatures = if has_typed_signatures(&message) {
+            TypedSignatures::from_prefixed_bytes(&value.signatures.concat()).unwrap()
+        } else {
+            value
                 .signatures
                 .into_iter()
                 .map(Signature::try_from)
-                .collect::<Result<_, _>>()
-                .unwrap(),
-            message: value.message.expect("message is required").into(),
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+                .into()
+        };
+        Self {
+            signatures,
+            message,
         }
     }
 }
@@ -348,6 +372,7 @@ impl From<LegacyMessage> for generated::Message {
             versioned: false,
             address_table_lookups: vec![],
             config: None,
+            version: None,
         }
     }
 }
@@ -374,6 +399,7 @@ impl From<v0::Message> for generated::Message {
                 .map(|lookup| lookup.into())
                 .collect(),
             config: None,
+            version: None,
         }
     }
 }
@@ -401,6 +427,7 @@ impl From<v1::Message> for generated::Message {
                 loaded_accounts_data_size_limit: message.config.loaded_accounts_data_size_limit,
                 heap_size: message.config.heap_size,
             }),
+            version: None,
         }
     }
 }
@@ -411,6 +438,10 @@ impl From<VersionedMessage> for generated::Message {
             VersionedMessage::Legacy(message) => Self::from(message),
             VersionedMessage::V0(message) => Self::from(message),
             VersionedMessage::V1(message) => Self::from(message),
+            VersionedMessage::V2(message) => Self {
+                version: Some(2),
+                ..Self::from(message)
+            },
         }
     }
 }
@@ -432,7 +463,7 @@ impl From<generated::Message> for VersionedMessage {
         // `recent_blockhash` and which have no address table lookups. It has to be checked before
         // `versioned`, which is true for V0 *and* V1 and so cannot tell them apart on its own.
         if let Some(config) = value.config {
-            return Self::V1(v1::Message {
+            let message = v1::Message {
                 header,
                 config: v1::TransactionConfig {
                     priority_fee: config.priority_fee,
@@ -443,7 +474,11 @@ impl From<generated::Message> for VersionedMessage {
                 lifetime_specifier: recent_blockhash,
                 account_keys,
                 instructions,
-            });
+            };
+            return match value.version {
+                Some(2) => Self::V2(message),
+                _ => Self::V1(message),
+            };
         }
 
         let address_table_lookups = value
@@ -2210,6 +2245,19 @@ mod test {
         let message = VersionedMessage::V1(v1::Message {
             header: header(),
             config: v1::TransactionConfig::empty(),
+            lifetime_specifier: Hash::new_unique(),
+            account_keys: account_keys(),
+            instructions: instructions(),
+        });
+        assert_eq!(round_trip(message.clone()), message);
+    }
+    /// A V2 message shares the V1 layout, so only its stored version tells them apart
+    /// (SIMD-0759).
+    #[test]
+    fn v2_message_round_trips() {
+        let message = VersionedMessage::V2(v1::Message {
+            header: header(),
+            config: v1::TransactionConfig::empty().with_compute_unit_limit(30_000),
             lifetime_specifier: Hash::new_unique(),
             account_keys: account_keys(),
             instructions: instructions(),

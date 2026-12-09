@@ -2335,7 +2335,9 @@ fn test_status_cache_ignores_nonce(case: NonceTestCase, separate_nonce: bool) {
         .is_some();
     assert_eq!(is_message_hash_in_status_cache, is_blockhash_transaction);
 
-    let is_signature_in_status_cache = bank.get_signature_status(tx.signature()).is_some();
+    let is_signature_in_status_cache = bank
+        .get_signature_status(tx.signature().as_ed25519().unwrap())
+        .is_some();
     assert!(is_signature_in_status_cache);
 }
 
@@ -5181,7 +5183,10 @@ fn assert_tx_v1_account_lock_limit_activation(
     assert_eq!(message.account_keys.len(), account_locks);
     let tx =
         VersionedTransaction::try_new(VersionedMessage::V1(message), &[&mint_keypair]).unwrap();
-    assert!(wincode::serialized_size(&tx).unwrap() <= v1::MAX_TRANSACTION_SIZE as u64);
+    assert!(
+        wincode::serialized_size(&tx).unwrap()
+            <= solana_runtime_transaction::MAX_V1_TRANSACTION_SIZE as u64
+    );
 
     assert_eq!(
         bank.try_process_entry_transactions([tx.clone()]),
@@ -5947,7 +5952,7 @@ fn test_bank_hash_deterministic_with_stakes_cache() {
 
     assert_eq!(
         bank2.hash().to_string(),
-        "hRhbGzDSRaRNdHD2r9mpJb9Uo2ysbSkwQWnRLygtYV8",
+        "2AePacY23FSnt7jek6oWEWZ5kSwcAp9qbpcxB5wzGUn7",
     );
 }
 
@@ -8883,7 +8888,10 @@ fn test_collect_transaction_logs() {
     };
     let (logs, mentions) =
         Bank::collect_transaction_logs(&config, &transaction, &execution_details).unwrap();
-    assert_eq!(logs.signature, *transaction.signature());
+    assert_eq!(
+        logs.signature,
+        *transaction.signature().as_ed25519().unwrap()
+    );
     assert_eq!(logs.log_messages, vec!["transaction log"]);
     assert!(mentions.is_empty());
 
@@ -9481,6 +9489,112 @@ fn test_verify_and_hash_transaction_sig_len() {
     );
 }
 
+/// SIMD-0759: transactions with typed signatures are rejected until the feature
+/// is activated, after which an ML-DSA-44 typed signer can pay fees and sign.
+#[test]
+fn test_typed_transaction_signers_activation() {
+    use {
+        solana_ml_dsa_keypair::MlDsa44Keypair,
+        solana_typed_signature::{SignatureScheme, TypedSigner},
+    };
+
+    let feature_id = feature_set::typed_transaction_signers::id();
+    let (mut genesis_config, _mint_keypair) = create_genesis_config(100_000_000_000);
+    genesis_config.accounts.remove(&feature_id).unwrap();
+    let (bank, bank_forks) = Bank::new_with_bank_forks_for_tests(&genesis_config);
+    assert!(!bank.feature_set.is_active(&feature_id));
+
+    let fee_payer = MlDsa44Keypair::new();
+    let recipient = Pubkey::new_unique();
+    let lamports = 1_000_000;
+    bank.store_account_and_update_capitalization(
+        &fee_payer.address(),
+        &AccountSharedData::empty(LAMPORTS_PER_SOL, &system_program::id()),
+    );
+
+    let sign = |blockhash| {
+        let message = v1::Message::try_compile_with_config(
+            &fee_payer.address(),
+            &[system_instruction::transfer(
+                &fee_payer.address(),
+                &recipient,
+                lamports,
+            )],
+            blockhash,
+            v1::TransactionConfig {
+                compute_unit_limit: Some(200_000),
+                loaded_accounts_data_size_limit: Some(64 * 1024 * 1024),
+                ..v1::TransactionConfig::empty()
+            },
+        )
+        .unwrap();
+        let signers: [&dyn TypedSigner; 1] = [&fee_payer];
+        VersionedTransaction::try_new_typed(VersionedMessage::V2(message), &signers).unwrap()
+    };
+    let verify = |bank: &Bank, tx: &VersionedTransaction| {
+        bank.verify_transaction(
+            transaction_view_from_versioned_transaction(tx.clone()).unwrap(),
+            TransactionVerificationMode::FullVerification,
+        )
+        .map(|_| ())
+    };
+
+    let tx = sign(bank.last_blockhash());
+    assert_eq!(
+        tx.signatures.get(0).unwrap().scheme(),
+        SignatureScheme::MlDsa44
+    );
+    assert!(
+        wincode::serialized_size(&tx).unwrap()
+            <= solana_runtime_transaction::MAX_V1_TRANSACTION_SIZE as u64
+    );
+    assert_eq!(verify(&bank, &tx), Err(TransactionError::SanitizeFailure));
+
+    bank.store_account_and_update_capitalization(
+        &feature_id,
+        &feature::create_account(
+            &Feature::default(),
+            genesis_config.rent.minimum_balance(Feature::size_of()),
+        ),
+    );
+    goto_end_of_slot(bank.clone());
+    let bank = new_from_parent_next_epoch(bank, &bank_forks, 1);
+    assert!(bank.feature_set.is_active(&feature_id));
+
+    let tx = sign(bank.last_blockhash());
+    assert_eq!(verify(&bank, &tx), Ok(()));
+    assert_eq!(
+        bank.try_process_entry_transactions([tx.clone()]),
+        Ok(vec![Ok(())])
+    );
+    assert_eq!(bank.get_balance(&recipient), lamports);
+
+    // ML-DSA-44 signing is randomized, so signing the same message again yields a
+    // different signature, but the message hash still deduplicates the transaction.
+    let resigned = {
+        let signers: [&dyn TypedSigner; 1] = [&fee_payer];
+        VersionedTransaction::try_new_typed(tx.message.clone(), &signers).unwrap()
+    };
+    assert_ne!(resigned.signatures, tx.signatures);
+    assert_eq!(resigned.message.hash(), tx.message.hash());
+    assert_eq!(
+        bank.try_process_entry_transactions([resigned]),
+        Ok(vec![Err(TransactionError::AlreadyProcessed)])
+    );
+
+    // A tampered signature fails verification.
+    let mut tampered = sign(bank.last_blockhash());
+    let mut entry = tampered.signatures.as_bytes().to_vec();
+    let last = entry.len() - 1;
+    entry[last] ^= 1;
+    tampered.signatures =
+        solana_typed_signature::TypedSignatures::from_prefixed_bytes(&entry).unwrap();
+    assert_eq!(
+        verify(&bank, &tampered),
+        Err(TransactionError::SignatureFailure)
+    );
+}
+
 #[test]
 fn test_verify_transactions_packet_data_size() {
     let GenesisConfigInfo { genesis_config, .. } =
@@ -9585,7 +9699,7 @@ fn test_verify_transactions_tx_v1_size_limit_does_not_relax_legacy_or_v0() {
             .find(|tx| {
                 let size = wincode::serialized_size(tx).unwrap();
                 size > PACKET_DATA_SIZE as u64
-                    && size <= solana_message::v1::MAX_TRANSACTION_SIZE as u64
+                    && size <= solana_runtime_transaction::MAX_V1_TRANSACTION_SIZE as u64
             })
             .expect("test transaction with size between packet and tx v1 limits")
     };

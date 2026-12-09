@@ -614,7 +614,10 @@ impl Blockstore {
                 .flatten()
                 .flat_map(|entry| entry.transactions)
             {
-                if let Some(&signature) = transaction.signatures().first()
+                if let Some(signature) = transaction
+                    .signatures()
+                    .next()
+                    .and_then(|signature| signature.as_ed25519().copied())
                     && let Some(meta) = self.read_transaction_status((signature, slot))?
                 {
                     self.stage_transaction_history_deletes(
@@ -660,7 +663,11 @@ impl Blockstore {
         let mut prepare_deletions_timer = Measure::start("prepare_transaction_history_deletions");
 
         for (transaction_index, transaction) in transactions.iter().enumerate() {
-            if let Some(&signature) = transaction.signatures.first() {
+            if let Some(signature) = transaction
+                .signatures
+                .first()
+                .and_then(|signature| signature.as_ed25519().copied())
+            {
                 let meta = self
                     .read_transaction_status((signature, slot))?
                     .ok_or(BlockstoreError::MissingTransactionMetadata)?;
@@ -757,7 +764,11 @@ impl Blockstore {
                     ParsedBlockComponent::EntryBatch(entries) => {
                         for transaction in entries.into_iter().flat_map(|entry| entry.transactions)
                         {
-                            if let Some(&signature) = transaction.signatures().first() {
+                            if let Some(signature) = transaction
+                                .signatures()
+                                .next()
+                                .and_then(|signature| signature.as_ed25519().copied())
+                            {
                                 let meta = self.read_transaction_status((signature, slot))?;
                                 self.stage_transaction_history_deletes(
                                     batch,
@@ -1211,7 +1222,15 @@ pub mod tests {
                 .filter(|entry| !entry.is_tick())
                 .cloned()
                 .flat_map(|entry| entry.transactions)
-                .map(|transaction| transaction.signatures[0])
+                .map(|transaction| {
+                    transaction
+                        .signatures
+                        .get(0)
+                        .unwrap()
+                        .as_ed25519()
+                        .copied()
+                        .unwrap()
+                })
                 .collect::<Vec<Signature>>()[0];
             let random_bytes: Vec<u8> = (0..64).map(|_| rand::random::<u8>()).collect();
             blockstore
@@ -1256,7 +1275,13 @@ pub mod tests {
                 blockstore
                     .write_transaction_status(
                         slot,
-                        transaction.signatures[0],
+                        transaction
+                            .signatures
+                            .get(0)
+                            .unwrap()
+                            .as_ed25519()
+                            .copied()
+                            .unwrap(),
                         transaction
                             .message
                             .static_account_keys()

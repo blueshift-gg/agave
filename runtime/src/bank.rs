@@ -3746,13 +3746,19 @@ impl Bank {
 
                 if self.store_transaction_signatures_in_status_cache {
                     // Add the transaction signature to the status cache so that transaction
-                    // status can be queried by transaction signature over RPC.
-                    status_cache.insert(
-                        tx.recent_blockhash(),
-                        tx.signature(),
-                        self.slot(),
-                        processed_tx.status(),
-                    );
+                    // status can be queried by transaction signature over RPC. A v2
+                    // transaction may have a typed first signature, which is not
+                    // inserted (SIMD-0759); its message hash is already in the status
+                    // cache. TODO(#763): index transactions by their replacement
+                    // identifier.
+                    if let Some(signature) = tx.signature().as_ed25519() {
+                        status_cache.insert(
+                            tx.recent_blockhash(),
+                            signature,
+                            self.slot(),
+                            processed_tx.status(),
+                        );
+                    }
                 }
             }
         }
@@ -4445,7 +4451,13 @@ impl Bank {
         if store {
             Some((
                 TransactionLogInfo {
-                    signature: *transaction.signature(),
+                    // TODO(#763): log transactions with typed signatures by
+                    // their transaction ID.
+                    signature: transaction
+                        .signature()
+                        .as_ed25519()
+                        .copied()
+                        .unwrap_or_default(),
                     result: execution_details.status.clone(),
                     log_messages: log_messages.clone(),
                 },
@@ -5635,9 +5647,16 @@ impl Bank {
         D: AsRef<[u8]>,
     {
         let max_transaction_size = match tx.version() {
-            TransactionVersion::V1 => solana_message::v1::MAX_TRANSACTION_SIZE,
+            TransactionVersion::V1 => solana_runtime_transaction::MAX_V1_TRANSACTION_SIZE,
+            TransactionVersion::V2 => solana_runtime_transaction::MAX_V2_TRANSACTION_SIZE,
             _ => PACKET_DATA_SIZE,
         };
+
+        // SIMD-0759: v2 transactions, which carry typed signatures, are only valid
+        // once activated.
+        if tx.has_typed_signatures() && !self.feature_set.snapshot().typed_transaction_signers {
+            return Err(TransactionError::SanitizeFailure);
+        }
 
         // WARNING: Any pending features added here most likely must also be checked in
         //          `Bank::resanitize_transaction_minimally`.
@@ -5679,7 +5698,9 @@ impl Bank {
         view: &SanitizedTransactionView<D>,
     ) -> std::result::Result<(Option<LoadedAddresses>, Slot), AddressLoaderError> {
         match view.version() {
-            TransactionVersion::Legacy | TransactionVersion::V1 => Ok((None, u64::MAX)),
+            TransactionVersion::Legacy | TransactionVersion::V1 | TransactionVersion::V2 => {
+                Ok((None, u64::MAX))
+            }
             TransactionVersion::V0 => self
                 .load_addresses_from_ref(view.address_table_lookup_iter())
                 .map(|(loaded_addresses, deactivation_slot)| {

@@ -1131,7 +1131,13 @@ impl LedgerStorage {
             let VersionedTransactionWithStatusMeta { meta, transaction } = transaction_with_meta;
             let err = meta.status.clone().err();
             let index = index as u32;
-            let signature = transaction.signatures[0];
+            // TODO(#763): store transactions with typed signatures by their
+            // transaction ID.
+            let signature = *transaction
+                .signatures
+                .first()
+                .and_then(|signature| signature.as_ed25519())
+                .expect("transaction's first signature is Ed25519");
             let memo = extract_and_fmt_memos(transaction_with_meta);
 
             for address in transaction_with_meta.account_keys().iter() {
@@ -1315,7 +1321,13 @@ impl LedgerStorage {
                 }
                 TransactionWithStatusMeta::Complete(tx_with_meta) => {
                     let VersionedTransactionWithStatusMeta { transaction, meta } = tx_with_meta;
-                    let signature = transaction.signatures[0];
+                    // TODO(#763): store transactions with typed signatures by
+                    // their transaction ID.
+                    let signature = *transaction
+                        .signatures
+                        .first()
+                        .and_then(|signature| signature.as_ed25519())
+                        .expect("transaction's first signature is Ed25519");
                     let index = index as u32;
                     let err = meta.status.clone().err();
 

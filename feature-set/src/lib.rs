@@ -86,6 +86,7 @@ pub struct FeatureSnapshot {
     pub raise_block_limit_200ms_90m: bool,
     pub raise_block_limit_200ms_100m: bool,
     pub increase_tx_v1_account_lock_limit_128: bool,
+    pub typed_transaction_signers: bool,
 }
 
 impl From<&AHashMap<Pubkey, u64>> for FeatureSnapshot {
@@ -199,6 +200,7 @@ impl From<&AHashMap<Pubkey, u64>> for FeatureSnapshot {
             increase_tx_v1_account_lock_limit_128: is_active(
                 &increase_tx_v1_account_lock_limit_128::ID,
             ),
+            typed_transaction_signers: is_active(&typed_transaction_signers::ID),
         }
     }
 }
@@ -1712,6 +1714,10 @@ pub mod increase_tx_v1_account_lock_limit_128 {
     solana_pubkey::declare_id!("u1288hz6VPRfZtyvENv3Y6vt9pZFVViPMkoouSB5Hkm");
 }
 
+pub mod typed_transaction_signers {
+    solana_pubkey::declare_id!("TSigQa1i25LxkdS9EDrbh4NCMUCRaa8TXYwa4yyPmt5");
+}
+
 pub static FEATURE_NAMES: LazyLock<AHashMap<Pubkey, &'static str>> = LazyLock::new(|| {
     [
         (secp256k1_program_enabled::id(), "secp256k1 program"),
@@ -2881,6 +2887,10 @@ pub static FEATURE_NAMES: LazyLock<AHashMap<Pubkey, &'static str>> = LazyLock::n
         (
             increase_tx_v1_account_lock_limit_128::id(),
             "SIMD-0743: Increase transaction v1 account lock limit to 128",
+        ),
+        (
+            typed_transaction_signers::id(),
+            "SIMD-0759: Typed transaction signers",
         ),
         /*************** ADD NEW FEATURES HERE ***************/
         /***** ADD NEW FEATURE BOOL TO `FeatureSnapshot` *****/

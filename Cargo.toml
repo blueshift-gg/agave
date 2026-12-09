@@ -438,6 +438,7 @@ solana-measure = { path = "measure", version = "=5.0.0-alpha.2", features = ["ag
 solana-merkle-tree = { path = "merkle-tree", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-message = "6.0.0"
 solana-metrics = { path = "metrics", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
+solana-ml-dsa-keypair = "0.1.0"
 solana-msg = "3.1.0"
 solana-native-token = "3.0.0"
 solana-net-utils = { path = "net-utils", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
@@ -522,6 +523,7 @@ solana-tpu-client = { path = "tpu-client", version = "=5.0.0-alpha.2", default-f
 solana-tpu-client-next = { path = "tpu-client-next", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-transaction = "6.0.0"
 solana-transaction-context = { path = "transaction-context", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
+solana-typed-signature = "0.1.0"
 solana-transaction-error = "4.1.0"
 solana-transaction-status = { path = "transaction-status", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-transaction-status-client-types = { path = "transaction-status-client-types", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
@@ -624,6 +626,31 @@ lto = "fat"
 codegen-units = 1
 
 [patch.crates-io]
+# SIMD-0759: build against the transaction-v2 SDK and agave-sdk branches until
+# they are released.
+agave-transaction-view = { git = "https://github.com/blueshift-gg/agave-sdk", branch = "transaction-v2" }
+solana-address = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-define-syscall = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-frozen-abi = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-frozen-abi-macro = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-hash = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-instruction = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-instruction-error = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-message = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-ml-dsa-keypair = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-nullable = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-program-error = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-pubkey = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-sanitize = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-sdk-ids = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-sha256-hasher = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-short-vec = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-signature = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-signer = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-svm-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-transaction-error = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-typed-signature = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
 blstrs = { git = "https://github.com/anza-xyz/blstrs", rev = "a1faffa3420bdaf4102425c43f00cdd815d4f145" }
 # for details, see https://github.com/anza-xyz/crossbeam/commit/5ee1c6ec671d94db14ed9238eb99e59a84555aad
 crossbeam-epoch = { git = "https://github.com/anza-xyz/crossbeam", rev = "5ee1c6ec671d94db14ed9238eb99e59a84555aad" }

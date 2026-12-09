@@ -31,14 +31,18 @@ fn verify_packet(packet: &mut BytesPacket) -> bool {
 
 /// Returns true if every signature on the sanitized transaction verifies
 /// against its corresponding static account key. Short circuit on first bad signature
+///
+/// Typed signatures ([SIMD-0759]) verify under their own scheme, deriving the
+/// signer's address from their inline bump and public key.
+///
+/// [SIMD-0759]: https://github.com/solana-foundation/solana-improvement-documents/pull/759
 pub fn verify_transaction_view_signatures<D: AsRef<[u8]>>(
     view: &SanitizedTransactionView<D>,
 ) -> bool {
     let message = view.message_data();
     view.signatures()
-        .iter()
         .zip(view.static_account_keys())
-        .all(|(signature, pubkey)| signature.verify(pubkey.as_ref(), message))
+        .all(|(signature, address)| signature.verify(address, message))
 }
 
 pub fn count_packets_in_batches(batches: &[PacketBatch]) -> usize {

@@ -161,6 +161,11 @@ pub(crate) fn translate_sanitized_to_runtime_view<D: AsRef<[u8]>>(
     transaction_account_lock_limits: TransactionAccountLockLimits,
     preloaded_addresses: Option<(Option<LoadedAddresses>, Slot)>,
 ) -> Result<(RuntimeTransaction<ResolvedTransactionView<D>>, Slot), PacketHandlingError> {
+    // SIMD-0759: typed signatures are only valid once activated.
+    if view.has_typed_signatures() && !bank.feature_set.snapshot().typed_transaction_signers {
+        return Err(PacketHandlingError::Sanitization);
+    }
+
     let Ok(view) =
         RuntimeTransaction::<SanitizedTransactionView<_>>::try_new(view, MessageHash::Compute)
     else {
@@ -203,7 +208,9 @@ fn load_addresses_for_view<D: AsRef<[u8]>>(
     bank: &Bank,
 ) -> Result<(Option<LoadedAddresses>, Slot), PacketHandlingError> {
     match view.version() {
-        TransactionVersion::Legacy | TransactionVersion::V1 => Ok((None, u64::MAX)),
+        TransactionVersion::Legacy | TransactionVersion::V1 | TransactionVersion::V2 => {
+            Ok((None, u64::MAX))
+        }
         TransactionVersion::V0 => bank
             .load_addresses_from_ref(view.address_table_lookup_iter())
             .map(|(loaded_addresses, deactivation_slot)| {

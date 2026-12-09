@@ -283,6 +283,11 @@ impl TransactionStatusService {
                     let Ok(committed_tx) = commit_result else {
                         continue;
                     };
+                    // TODO(#763): record transactions with typed signatures by
+                    // their transaction ID. Until then their history is not stored.
+                    let Some(&signature) = transaction.signature().as_ed25519() else {
+                        continue;
+                    };
 
                     let CommittedTransaction {
                         status,
@@ -325,13 +330,12 @@ impl TransactionStatusService {
 
                     if let Some(transaction_notifier) = config.transaction_notifier.as_ref() {
                         let message_hash = transaction.message_hash();
-                        let signature = transaction.signature();
                         let transaction = transaction.to_versioned_transaction();
                         transaction_notifier.notify_transaction(
                             slot,
                             bank_id,
                             transaction_index,
-                            signature,
+                            &signature,
                             message_hash,
                             &transaction_status_meta,
                             &transaction,
@@ -348,12 +352,8 @@ impl TransactionStatusService {
 
                     if let Some(batch) = status_and_memos_batch.as_mut() {
                         if let Some(memos) = extract_and_fmt_memos(transaction.message()) {
-                            blockstore.add_transaction_memos_to_batch(
-                                transaction.signature(),
-                                slot,
-                                memos,
-                                batch,
-                            )?;
+                            blockstore
+                                .add_transaction_memos_to_batch(&signature, slot, memos, batch)?;
                         }
 
                         let message = transaction.message();
@@ -365,7 +365,7 @@ impl TransactionStatusService {
 
                         blockstore.add_transaction_status_to_batch(
                             slot,
-                            *transaction.signature(),
+                            signature,
                             keys_with_writable,
                             transaction_status_meta,
                             transaction_index,
@@ -710,7 +710,6 @@ pub(crate) mod tests {
         let transaction = SanitizedTransaction::try_create(
             transaction,
             MessageHash::Compute,
-            None,
             SimpleAddressLoader::Disabled,
             &ReservedAccountKeys::empty_key_set(),
         )
@@ -847,7 +846,6 @@ pub(crate) mod tests {
         let transaction1 = SanitizedTransaction::try_create(
             transaction1,
             MessageHash::Compute,
-            None,
             SimpleAddressLoader::Disabled,
             &ReservedAccountKeys::empty_key_set(),
         )
@@ -858,7 +856,6 @@ pub(crate) mod tests {
         let transaction2 = SanitizedTransaction::try_create(
             transaction2,
             MessageHash::Compute,
-            None,
             SimpleAddressLoader::Disabled,
             &ReservedAccountKeys::empty_key_set(),
         )

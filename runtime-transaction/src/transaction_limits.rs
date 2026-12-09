@@ -16,6 +16,11 @@ use {
 
 /// Maximum serialized transaction size for legacy and v0 transactions, in bytes.
 const MAX_LEGACY_AND_V0_TRANSACTION_SIZE: usize = 1232;
+/// Maximum serialized transaction size for v1 transactions, in bytes.
+pub const MAX_V1_TRANSACTION_SIZE: usize = 4096;
+/// Maximum serialized transaction size for v2 transactions, in bytes
+/// (SIMD-0759).
+pub const MAX_V2_TRANSACTION_SIZE: usize = solana_message::v2::MAX_TRANSACTION_SIZE;
 const MAX_V1_SIGNATURES: usize = 12;
 const MAX_V1_ACCOUNTS: usize = 128;
 
@@ -66,7 +71,8 @@ fn validate_transaction_size(
         TransactionVersion::Legacy(_) | TransactionVersion::Number(0) => {
             MAX_LEGACY_AND_V0_TRANSACTION_SIZE
         }
-        TransactionVersion::Number(1) => v1::MAX_TRANSACTION_SIZE,
+        TransactionVersion::Number(1) => MAX_V1_TRANSACTION_SIZE,
+        TransactionVersion::Number(2) => MAX_V2_TRANSACTION_SIZE,
         TransactionVersion::Number(_) => return Err(TransactionError::SanitizeFailure),
     };
     if serialized_size > max_transaction_size as u64 {
@@ -80,10 +86,11 @@ fn validate_transaction_count_limits(
 ) -> TransactionResult<()> {
     let (max_signatures, max_accounts) = match transaction.version() {
         TransactionVersion::Legacy(_) | TransactionVersion::Number(0) => (None, None),
-        TransactionVersion::Number(1) => (Some(MAX_V1_SIGNATURES), Some(MAX_V1_ACCOUNTS)),
+        // v2 transactions share the v1 layout and limits (SIMD-0759).
+        TransactionVersion::Number(1 | 2) => (Some(MAX_V1_SIGNATURES), Some(MAX_V1_ACCOUNTS)),
         TransactionVersion::Number(_) => return Err(TransactionError::SanitizeFailure),
     };
-    if max_signatures.is_some_and(|max| transaction.signatures().len() > max)
+    if max_signatures.is_some_and(|max| transaction.signatures_iter().count() > max)
         || max_accounts.is_some_and(|max| transaction.static_account_keys().len() > max)
         || transaction.num_instructions() > MAX_INSTRUCTION_TRACE_LENGTH
     {
@@ -176,9 +183,16 @@ mod tests {
                 instructions,
                 config: v1::TransactionConfig::default(),
             }),
+            TransactionVersion::V2 => VersionedMessage::V2(v1::Message {
+                header,
+                account_keys,
+                lifetime_specifier: Hash::default(),
+                instructions,
+                config: v1::TransactionConfig::default(),
+            }),
         };
         VersionedTransaction {
-            signatures: vec![Signature::default()],
+            signatures: vec![Signature::default()].into(),
             message,
         }
     }
@@ -215,7 +229,9 @@ mod tests {
                     message.account_keys[1] = message.account_keys[0]
                 }
                 VersionedMessage::V0(message) => message.account_keys[1] = message.account_keys[0],
-                VersionedMessage::V1(message) => message.account_keys[1] = message.account_keys[0],
+                VersionedMessage::V1(message) | VersionedMessage::V2(message) => {
+                    message.account_keys[1] = message.account_keys[0]
+                }
             }
 
             let bytes = wincode::serialize(&tx).unwrap();
@@ -323,10 +339,11 @@ mod tests {
                 let tx = transaction(version, vec![instruction(accounts, 0); instructions]);
                 // V1 cannot encode more than 255 accounts per instruction.
                 match version {
-                    TransactionVersion::V1 if accounts > 255 => {}
+                    TransactionVersion::V1 | TransactionVersion::V2 if accounts > 255 => {}
                     TransactionVersion::Legacy
                     | TransactionVersion::V0
-                    | TransactionVersion::V1 => {
+                    | TransactionVersion::V1
+                    | TransactionVersion::V2 => {
                         assert_view_constructors(&wincode::serialize(&tx).unwrap(), valid);
                     }
                 }
@@ -342,7 +359,7 @@ mod tests {
         };
         message.header.num_required_signatures = signatures;
         message.account_keys = (0..accounts).map(|_| Pubkey::new_unique()).collect();
-        tx.signatures = vec![Signature::default(); usize::from(signatures)];
+        tx.signatures = vec![Signature::default(); usize::from(signatures)].into();
         tx
     }
 
@@ -358,8 +375,8 @@ mod tests {
         assert_eq!(validate_transaction_count_limits(&tx).is_ok(), valid);
     }
 
-    #[test_case(1, 10, v1::MAX_TRANSACTION_SIZE as u64, true; "within_limits")]
-    #[test_case(1, 10, v1::MAX_TRANSACTION_SIZE as u64 + 1, false; "too_large")]
+    #[test_case(1, 10, MAX_V1_TRANSACTION_SIZE as u64, true; "within_limits")]
+    #[test_case(1, 10, MAX_V1_TRANSACTION_SIZE as u64 + 1, false; "too_large")]
     #[test_case(13, 64, 0, false; "too_many_signatures")]
     #[test_case(1, 129, 0, false; "too_many_accounts")]
     fn test_validate_transaction_limits(
@@ -416,7 +433,7 @@ mod tests {
             TransactionVersion::V1,
         ] {
             let max_size = if matches!(version, TransactionVersion::V1) {
-                v1::MAX_TRANSACTION_SIZE
+                MAX_V1_TRANSACTION_SIZE
             } else {
                 MAX_LEGACY_AND_V0_TRANSACTION_SIZE
             };

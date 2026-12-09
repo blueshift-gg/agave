@@ -2798,9 +2798,9 @@ pub fn return_signers_data(
         .iter()
         .zip(tx.message.static_account_keys().iter())
         .for_each(|(sig, key)| {
-            if *sig == Signature::default() {
+            if sig == Signature::default() {
                 absent.push(key.to_string());
-            } else if sig.verify(key.as_ref(), &message_data) {
+            } else if sig.verify(key, &message_data) {
                 signers.push(format!("{key}={sig}"));
             } else {
                 bad_sig.push(key.to_string());
@@ -2895,11 +2895,11 @@ impl CliSignatureVerificationStatus {
         tx.message
             .static_account_keys()
             .iter()
-            .zip(&tx.signatures)
+            .zip(tx.signatures.iter())
             .map(|(key, sig)| {
-                if sig == &Signature::default() {
+                if sig == Signature::default() {
                     CliSignatureVerificationStatus::None
-                } else if sig.verify(key.as_ref(), &message_bytes) {
+                } else if sig.verify(key, &message_bytes) {
                     CliSignatureVerificationStatus::Pass
                 } else {
                     CliSignatureVerificationStatus::Fail
@@ -3540,7 +3540,11 @@ mod tests {
             CliSignOnlyData {
                 blockhash: blockhash.to_string(),
                 message: None,
-                signers: vec![format!("{}={}", present.pubkey(), tx.signatures[1])],
+                signers: vec![format!(
+                    "{}={}",
+                    present.pubkey(),
+                    tx.signatures.get(1).unwrap()
+                )],
                 absent: vec![absent.pubkey().to_string()],
                 bad_sig: vec![bad.pubkey().to_string()],
             }
@@ -3570,7 +3574,11 @@ mod tests {
             CliSignOnlyData {
                 blockhash: blockhash.to_string(),
                 message: Some(expected_msg),
-                signers: vec![format!("{}={}", present.pubkey(), tx.signatures[1])],
+                signers: vec![format!(
+                    "{}={}",
+                    present.pubkey(),
+                    tx.signatures.get(1).unwrap()
+                )],
                 absent: vec![absent.pubkey().to_string()],
                 bad_sig: vec![bad.pubkey().to_string()],
             }

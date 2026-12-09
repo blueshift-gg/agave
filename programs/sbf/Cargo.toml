@@ -259,5 +259,28 @@ strip = true
 workspace = true
 
 [patch.crates-io]
+# SIMD-0759: build against the transaction-v2 SDK and agave-sdk branches until
+# they are released.
+agave-transaction-view = { git = "https://github.com/blueshift-gg/agave-sdk", branch = "transaction-v2" }
+solana-address = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-define-syscall = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-hash = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-instruction = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-instruction-error = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-message = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-ml-dsa-keypair = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-nullable = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-program-error = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-pubkey = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-sanitize = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-sdk-ids = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-sha256-hasher = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-short-vec = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-signature = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-signer = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-svm-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-transaction-error = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
+solana-typed-signature = { git = "https://github.com/blueshift-gg/solana-sdk", branch = "transaction-v2" }
 librocksdb-sys = { git = "https://github.com/anza-xyz/rust-rocksdb", rev = "4dba80dfe9434e595a971f5b2985ff9ba4fb31e7" }
 rocksdb = { git = "https://github.com/anza-xyz/rust-rocksdb", rev = "4dba80dfe9434e595a971f5b2985ff9ba4fb31e7" }

@@ -4488,7 +4488,13 @@ impl Blockstore {
     ) -> Result<Vec<VersionedTransactionWithStatusMeta>> {
         iterator
             .map(|transaction| {
-                let signature = transaction.signatures[0];
+                // TODO(#763): store transactions with typed signatures by
+                // their transaction ID. Until then their status is not stored.
+                let signature = *transaction
+                    .signatures
+                    .first()
+                    .and_then(|signature| signature.as_ed25519())
+                    .ok_or(BlockstoreError::MissingTransactionMetadata)?;
                 Ok(VersionedTransactionWithStatusMeta {
                     transaction,
                     meta: self
@@ -4776,7 +4782,12 @@ impl Blockstore {
                 }
                 (index, transaction)
             })
-            .find(|(_, transaction)| transaction.signatures[0] == signature)
+            .find(|(_, transaction)| {
+                transaction
+                    .signatures
+                    .first()
+                    .is_some_and(|first| first == signature)
+            })
             .map(|(index, transaction)| (transaction, index as u32)))
     }
 
@@ -4824,8 +4835,8 @@ impl Blockstore {
                 transaction_with_meta
                     .transaction
                     .signatures
-                    .into_iter()
-                    .next()
+                    .first()
+                    .and_then(|signature| signature.as_ed25519().copied())
             })
             .collect())
     }

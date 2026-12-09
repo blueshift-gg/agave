@@ -1148,13 +1148,15 @@ pub mod test {
         crossbeam_channel::{Receiver, bounded},
         quinn::{ApplicationClose, ConnectionError, EndpointConfig, TokioRuntime},
         solana_keypair::Keypair,
-        solana_message::v1::MAX_TRANSACTION_SIZE,
         solana_net_utils::sockets::bind_to_localhost_unique,
         solana_packet::PACKET_DATA_SIZE,
         solana_signer::Signer,
         std::{assert_matches, collections::HashMap},
         tokio::time::sleep,
     };
+
+    /// Maximum serialized v1 transaction size, in bytes, before SIMD-0742.
+    const MAX_TRANSACTION_SIZE: usize = 4096;
 
     pub async fn check_block_multiple_connections(server_address: SocketAddr) {
         let conn1 = make_client_endpoint(&server_address, None).await;

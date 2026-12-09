@@ -310,7 +310,11 @@ async fn sign_all_messages_and_send<T: Signers + ?Sized>(
                 .expect("Transaction should be signable");
             let serialized_transaction =
                 wincode::serialize(&transaction).expect("Transaction should serialize");
-            let signature = transaction.signatures[0];
+            let signature = *transaction
+                .signatures
+                .first()
+                .and_then(|signature| signature.as_ed25519())
+                .expect("transaction's first signature is Ed25519");
 
             // send to confirm the transaction
             context.unconfirmed_transaction_map.insert(

@@ -31,6 +31,9 @@ message Message {
     bool versioned = 5;
     repeated MessageAddressTableLookup address_table_lookups = 6;
     TransactionConfig config = 7;
+    // Message version, for versions that cannot be told apart otherwise. Set to
+    // 2 for v2 messages, which share the v1 layout (SIMD-0759).
+    optional uint32 version = 8;
 }
 
 message MessageHeader {
