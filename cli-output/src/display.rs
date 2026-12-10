@@ -226,6 +226,14 @@ fn write_transaction<W: io::Write>(
     };
 
     write_version(w, transaction.version(), prefix)?;
+    if let VersionedMessage::V2(_) = message {
+        // A v2 transaction is identified by its transaction ID (#763).
+        writeln!(
+            w,
+            "{prefix}Transaction ID: {}",
+            solana_transaction::txid::to_hex(&transaction.txid())
+        )?;
+    }
     write_recent_blockhash(w, message.recent_blockhash(), prefix)?;
     write_signatures(w, &transaction.signatures, sigverify_status, prefix)?;
 
@@ -272,7 +280,7 @@ fn write_transaction<W: io::Write>(
         write_address_table_lookups(w, address_table_lookups, prefix)?;
     }
 
-    if let VersionedMessage::V1(message) = message {
+    if let VersionedMessage::V1(message) | VersionedMessage::V2(message) = message {
         write_transaction_config(w, &message.config, prefix)?;
     }
 
@@ -1149,6 +1157,41 @@ Transaction Config:
 Status: Unavailable
 "
         );
+    }
+
+    #[test]
+    fn test_write_v2_transaction() {
+        let keypair = Keypair::from_seed(&[0u8; 32]).unwrap();
+        let VersionedMessage::V1(message) =
+            new_test_v1_transaction(TransactionConfig::empty()).message
+        else {
+            unreachable!()
+        };
+        let signers: [&dyn solana_typed_signature::TypedSigner; 1] = [&keypair];
+        let transaction =
+            VersionedTransaction::try_new_typed(VersionedMessage::V2(message), &signers).unwrap();
+
+        let output = {
+            let mut write_buffer = BufWriter::new(Vec::new());
+            write_transaction(
+                &mut write_buffer,
+                &transaction,
+                None,
+                "",
+                None,
+                None,
+                CliTimezone::Utc,
+            )
+            .unwrap();
+            String::from_utf8(write_buffer.into_inner().unwrap()).unwrap()
+        };
+
+        let txid = solana_transaction::txid::to_hex(&transaction.txid());
+        assert!(
+            output.starts_with(&format!("Version: 2\nTransaction ID: {txid}\n")),
+            "{output}"
+        );
+        assert!(output.contains("\nTransaction Config:\n"), "{output}");
     }
 
     #[test]

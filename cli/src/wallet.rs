@@ -159,7 +159,7 @@ impl WalletSubCommands for App<'_, '_> {
                         .value_name("TRANSACTION_SIGNATURE")
                         .takes_value(true)
                         .required(true)
-                        .help("The transaction signature to confirm"),
+                        .help("The transaction signature or hex transaction ID to confirm"),
                 )
                 .after_help(CONFIRM_AFTER_HELP_MESSAGE),
         )
@@ -858,7 +858,7 @@ pub async fn process_confirm(
                             RpcTransactionConfig {
                                 encoding: Some(UiTransactionEncoding::Base64),
                                 commitment: Some(CommitmentConfig::confirmed()),
-                                max_supported_transaction_version: Some(1),
+                                max_supported_transaction_version: Some(2),
                                 min_context_slot: None,
                             },
                         )

@@ -1029,22 +1029,25 @@ impl RpcClient {
             }
         };
 
-        let signature = signature_base58_str
-            .parse::<Signature>()
-            .map_err(|err| Into::<ClientError>::into(RpcError::ParseError(err.to_string())))?;
+        // A v2 transaction is identified by its hex transaction ID (#763).
+        let signature = solana_transaction::txid::parse_index_key(&signature_base58_str)
+            .ok_or_else(|| {
+                Into::<ClientError>::into(RpcError::ParseError(format!(
+                    "invalid signature or transaction ID: {signature_base58_str}"
+                )))
+            })?;
         // A mismatching RPC response signature indicates an issue with the RPC node, and
         // should not be passed along to confirmation methods. The transaction may or may
         // not have been submitted to the cluster, so callers should verify the success of
         // the correct transaction signature independently.
-        if signature != *transaction.get_signature() {
+        let expected = transaction.get_index_key();
+        if signature != expected {
             Err(RpcError::RpcRequestError(format!(
-                "RPC node returned mismatched signature {:?}, expected {:?}",
-                signature,
-                transaction.get_signature()
+                "RPC node returned mismatched signature {signature:?}, expected {expected:?}"
             ))
             .into())
         } else {
-            Ok(*transaction.get_signature())
+            Ok(expected)
         }
     }
 

@@ -1708,11 +1708,9 @@ pub fn bigtable_process_command(ledger_path: &Path, matches: &ArgMatches<'_>) {
             runtime.block_on(compare_blocks(starting_slot, limit, config, ref_config))
         }
         ("confirm", Some(arg_matches)) => {
-            let signature = arg_matches
-                .value_of("signature")
-                .unwrap()
-                .parse()
-                .expect("Invalid signature");
+            let signature =
+                solana_transaction::txid::parse_index_key(arg_matches.value_of("signature").unwrap())
+                    .expect("Invalid signature");
             let config = solana_storage_bigtable::LedgerStorageConfig {
                 read_only: true,
                 instance_name,
@@ -1728,10 +1726,14 @@ pub fn bigtable_process_command(ledger_path: &Path, matches: &ArgMatches<'_>) {
             let query_chunk_size = value_t_or_exit!(arg_matches, "query_chunk_size", usize);
             let before = arg_matches
                 .value_of("before")
-                .map(|signature| signature.parse().expect("Invalid signature"));
+                .map(|signature| {
+                    solana_transaction::txid::parse_index_key(signature).expect("Invalid signature")
+                });
             let until = arg_matches
                 .value_of("until")
-                .map(|signature| signature.parse().expect("Invalid signature"));
+                .map(|signature| {
+                    solana_transaction::txid::parse_index_key(signature).expect("Invalid signature")
+                });
             let show_transactions = arg_matches.is_present("show_transactions");
             let config = solana_storage_bigtable::LedgerStorageConfig {
                 read_only: true,

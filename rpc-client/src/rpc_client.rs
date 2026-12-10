@@ -108,6 +108,11 @@ impl SerializableMessage for v1::Message {
 /// retaining backwards compatibility
 pub trait SerializableTransaction: SchemaWrite<DefaultConfig, Src = Self> {
     fn get_signature(&self) -> &Signature;
+    /// The key the transaction is identified by over RPC: its first signature,
+    /// or the index key of its transaction ID for a v2 transaction (#763).
+    fn get_index_key(&self) -> Signature {
+        *self.get_signature()
+    }
     fn get_recent_blockhash(&self) -> &Hash;
     fn uses_durable_nonce(&self) -> bool;
 }
@@ -123,14 +128,16 @@ impl SerializableTransaction for Transaction {
     }
 }
 impl SerializableTransaction for VersionedTransaction {
+    /// Panics if the first signature is not Ed25519, which a v2 transaction
+    /// may have. Use [`Self::get_index_key`], which identifies any transaction.
     fn get_signature(&self) -> &Signature {
-        // TODO(#763): a v2 transaction is identified by its transaction ID
-        // (`VersionedTransaction::index_key`), which this borrowing interface
-        // cannot return; RPC client confirmation does not support it yet.
         self.signatures
             .first()
             .and_then(|signature| signature.as_ed25519())
             .expect("transaction's first signature is Ed25519")
+    }
+    fn get_index_key(&self) -> Signature {
+        self.index_key().unwrap_or_default()
     }
     fn get_recent_blockhash(&self) -> &Hash {
         self.message.recent_blockhash()
@@ -5490,5 +5497,32 @@ mod tests {
         let rpc_client = RpcClient::new_mock("malicious".to_string());
         let signature = rpc_client.send_transaction(&tx);
         assert!(signature.is_err());
+    }
+
+    #[test]
+    fn test_send_transaction_v2() {
+        let rpc_client = RpcClient::new_mock("succeeds".to_string());
+
+        let key = Keypair::new();
+        let ix = system_instruction::transfer(&key.pubkey(), &Pubkey::new_unique(), 50);
+        let message = v1::Message::try_compile_with_config(
+            &key.pubkey(),
+            &[ix],
+            Hash::default(),
+            v1::TransactionConfig::empty(),
+        )
+        .unwrap();
+        let signers: [&dyn solana_typed_signature::TypedSigner; 1] = [&key];
+        let tx =
+            VersionedTransaction::try_new_typed(VersionedMessage::V2(message), &signers).unwrap();
+
+        // A v2 transaction is identified by its transaction ID (#763), which
+        // confirmation methods accept as a signature.
+        let index_key = solana_transaction::txid::index_key(&tx.txid());
+        assert_eq!(tx.get_index_key(), index_key);
+        assert_eq!(rpc_client.send_transaction(&tx).unwrap(), index_key);
+
+        let rpc_client = RpcClient::new_mock("malicious".to_string());
+        assert!(rpc_client.send_transaction(&tx).is_err());
     }
 }

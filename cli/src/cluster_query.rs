@@ -390,7 +390,10 @@ impl ClusterQuerySubCommands for App<'_, '_> {
                         .long("before")
                         .value_name("TRANSACTION_SIGNATURE")
                         .takes_value(true)
-                        .help("Start with the first signature older than this one"),
+                        .help(
+                            "Start with the first signature older than this one. A hex \
+                             transaction ID is also accepted",
+                        ),
                 )
                 .arg(
                     Arg::with_name("until")
@@ -583,17 +586,15 @@ pub fn parse_transaction_history(
 
     let before = match matches.value_of("before") {
         Some(signature) => Some(
-            signature
-                .parse()
-                .map_err(|err| CliError::BadParameter(format!("Invalid signature: {err}")))?,
+            solana_transaction::txid::parse_index_key(signature)
+                .ok_or_else(|| CliError::BadParameter(format!("Invalid signature: {signature}")))?,
         ),
         None => None,
     };
     let until = match matches.value_of("until") {
         Some(signature) => Some(
-            signature
-                .parse()
-                .map_err(|err| CliError::BadParameter(format!("Invalid signature: {err}")))?,
+            solana_transaction::txid::parse_index_key(signature)
+                .ok_or_else(|| CliError::BadParameter(format!("Invalid signature: {signature}")))?,
         ),
         None => None,
     };
@@ -1031,7 +1032,7 @@ pub async fn process_get_block(
             RpcBlockConfig {
                 encoding: Some(UiTransactionEncoding::Base64),
                 commitment: Some(CommitmentConfig::confirmed()),
-                max_supported_transaction_version: Some(1),
+                max_supported_transaction_version: Some(2),
                 ..RpcBlockConfig::default()
             },
         )
@@ -1963,7 +1964,7 @@ pub async fn process_transaction_history(
     } else {
         let mut cli_transactions = vec![];
         for result in results {
-            if let Ok(signature) = result.signature.parse::<Signature>() {
+            if let Some(signature) = solana_transaction::txid::parse_index_key(&result.signature) {
                 let mut transaction = None;
                 let mut get_transaction_error = None;
                 match rpc_client
@@ -1972,7 +1973,7 @@ pub async fn process_transaction_history(
                         RpcTransactionConfig {
                             encoding: Some(UiTransactionEncoding::Base64),
                             commitment: Some(CommitmentConfig::confirmed()),
-                            max_supported_transaction_version: Some(1),
+                            max_supported_transaction_version: Some(2),
                             min_context_slot: None,
                         },
                     )

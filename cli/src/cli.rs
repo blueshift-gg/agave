@@ -833,12 +833,16 @@ pub fn parse_command(
         }),
         ("airdrop", Some(matches)) => parse_airdrop(matches, default_signer, wallet_manager),
         ("balance", Some(matches)) => parse_balance(matches, default_signer, wallet_manager),
-        ("confirm", Some(matches)) => match matches.value_of("signature").unwrap().parse() {
-            Ok(signature) => Ok(CliCommandInfo::without_signers(CliCommand::Confirm(
-                signature,
-            ))),
-            _ => Err(CliError::BadParameter("Invalid signature".to_string())),
-        },
+        ("confirm", Some(matches)) => {
+            // A base58 signature, or a hex transaction ID (#763).
+            match solana_transaction::txid::parse_index_key(matches.value_of("signature").unwrap())
+            {
+                Some(signature) => Ok(CliCommandInfo::without_signers(CliCommand::Confirm(
+                    signature,
+                ))),
+                None => Err(CliError::BadParameter("Invalid signature".to_string())),
+            }
+        }
         ("create-address-with-seed", Some(matches)) => {
             parse_create_address_with_seed(matches, default_signer, wallet_manager)
         }
