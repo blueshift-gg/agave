@@ -663,11 +663,7 @@ impl Blockstore {
         let mut prepare_deletions_timer = Measure::start("prepare_transaction_history_deletions");
 
         for (transaction_index, transaction) in transactions.iter().enumerate() {
-            if let Some(signature) = transaction
-                .signatures
-                .first()
-                .and_then(|signature| signature.as_ed25519().copied())
-            {
+            if let Some(signature) = transaction.index_key() {
                 let meta = self
                     .read_transaction_status((signature, slot))?
                     .ok_or(BlockstoreError::MissingTransactionMetadata)?;
@@ -680,6 +676,11 @@ impl Blockstore {
                     Some(&meta.loaded_addresses),
                     &mut stats,
                 )?;
+                // Transactions processed after transaction IDs activated also
+                // map their ID to their signature (#763).
+                self.transaction_ids_cf
+                    .delete_in_batch(&mut write_batch, (transaction.txid(), slot));
+                stats.deletion_keys_staged = stats.deletion_keys_staged.saturating_add(1);
             }
             stats.transactions_processed = stats.transactions_processed.saturating_add(1);
         }
@@ -1431,9 +1432,10 @@ pub mod tests {
             .purge_transaction_history_for_slot_transactions_exact(slot, &accumulated_txs)
             .unwrap();
         assert_eq!(stats.transactions_processed, signatures.len() as u64);
+        // Status, memos and transaction ID (#763) keys per transaction.
         assert_eq!(
             stats.deletion_keys_staged,
-            signatures.len() as u64 * 2 + expected_address_deletion_keys
+            signatures.len() as u64 * 3 + expected_address_deletion_keys
         );
         assert!(
             blockstore

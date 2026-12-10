@@ -422,6 +422,7 @@ pub struct Blockstore {
     rewards_cf: LedgerColumn<cf::Rewards>,
     transaction_status_cf: LedgerColumn<cf::TransactionStatus>,
     transaction_memos_cf: LedgerColumn<cf::TransactionMemos>,
+    transaction_ids_cf: LedgerColumn<cf::TransactionIds>,
     address_signatures_cf: LedgerColumn<cf::AddressSignatures>,
     perf_samples_cf: LedgerColumn<cf::PerfSamples>,
 
@@ -820,6 +821,7 @@ impl Blockstore {
         let rewards_cf = db.column();
         let transaction_status_cf = db.column();
         let transaction_memos_cf = db.column();
+        let transaction_ids_cf = db.column();
         let address_signatures_cf = db.column();
         let perf_samples_cf = db.column();
 
@@ -855,6 +857,7 @@ impl Blockstore {
             rewards_cf,
             roots_cf,
             transaction_memos_cf,
+            transaction_ids_cf,
             transaction_status_cf,
             alt_meta_cf,
             alt_index_cf,
@@ -1681,6 +1684,7 @@ impl Blockstore {
         self.rewards_cf.submit_rocksdb_cf_metrics();
         self.transaction_status_cf.submit_rocksdb_cf_metrics();
         self.transaction_memos_cf.submit_rocksdb_cf_metrics();
+        self.transaction_ids_cf.submit_rocksdb_cf_metrics();
         self.address_signatures_cf.submit_rocksdb_cf_metrics();
         self.perf_samples_cf.submit_rocksdb_cf_metrics();
     }
@@ -4488,12 +4492,8 @@ impl Blockstore {
     ) -> Result<Vec<VersionedTransactionWithStatusMeta>> {
         iterator
             .map(|transaction| {
-                // TODO(#763): store transactions with typed signatures by
-                // their transaction ID. Until then their status is not stored.
-                let signature = *transaction
-                    .signatures
-                    .first()
-                    .and_then(|signature| signature.as_ed25519())
+                let signature = transaction
+                    .index_key()
                     .ok_or(BlockstoreError::MissingTransactionMetadata)?;
                 Ok(VersionedTransactionWithStatusMeta {
                     transaction,
@@ -4604,6 +4604,42 @@ impl Blockstore {
         memos: String,
     ) -> Result<()> {
         self.transaction_memos_cf.put((*signature, slot), &memos)
+    }
+
+    /// Records that the transaction with ID `txid`, which is indexed by
+    /// `signature`, was processed in `slot` (#763).
+    pub fn write_transaction_id(
+        &self,
+        txid: &Hash,
+        slot: Slot,
+        signature: &Signature,
+    ) -> Result<()> {
+        self.transaction_ids_cf.put((*txid, slot), signature)
+    }
+
+    pub fn add_transaction_id_to_batch(
+        &self,
+        txid: &Hash,
+        slot: Slot,
+        signature: &Signature,
+        db_write_batch: &mut WriteBatch,
+    ) -> Result<()> {
+        self.transaction_ids_cf
+            .put_in_batch(db_write_batch, (*txid, slot), signature)
+    }
+
+    /// Returns the signature a transaction with ID `txid` is indexed by, if it
+    /// is not indexed by its ID (#763).
+    pub fn read_transaction_id(&self, txid: &Hash) -> Result<Option<Signature>> {
+        let first_available_block = self.get_first_available_block()?;
+        let mut iterator = self.transaction_ids_cf.iter(IteratorMode::From(
+            (*txid, first_available_block),
+            IteratorDirection::Forward,
+        ))?;
+        match iterator.next() {
+            Some(((id, slot), _)) if id == *txid => self.transaction_ids_cf.get((id, slot)),
+            _ => Ok(None),
+        }
     }
 
     pub fn add_transaction_memos_to_batch(
@@ -4782,12 +4818,7 @@ impl Blockstore {
                 }
                 (index, transaction)
             })
-            .find(|(_, transaction)| {
-                transaction
-                    .signatures
-                    .first()
-                    .is_some_and(|first| first == signature)
-            })
+            .find(|(_, transaction)| transaction.index_key() == Some(signature))
             .map(|(index, transaction)| (transaction, index as u32)))
     }
 
@@ -4831,13 +4862,7 @@ impl Blockstore {
             .transactions
             .into_iter()
             .rev()
-            .filter_map(|transaction_with_meta| {
-                transaction_with_meta
-                    .transaction
-                    .signatures
-                    .first()
-                    .and_then(|signature| signature.as_ed25519().copied())
-            })
+            .filter_map(|transaction_with_meta| transaction_with_meta.transaction.index_key())
             .collect())
     }
 

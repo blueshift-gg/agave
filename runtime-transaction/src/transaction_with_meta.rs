@@ -1,11 +1,16 @@
 use {
     crate::transaction_meta::TransactionMeta,
     solana_pubkey::Pubkey,
+    solana_signature::Signature,
     solana_svm_transaction::{
         svm_message::{SVMMessage, SVMStaticMessage},
         svm_transaction::{SVMStaticTransaction, SVMTransaction},
     },
-    solana_transaction::{sanitized::SanitizedTransaction, versioned::VersionedTransaction},
+    solana_transaction::{
+        sanitized::SanitizedTransaction,
+        txid,
+        versioned::{TransactionVersion, VersionedTransaction},
+    },
     std::borrow::Cow,
 };
 
@@ -29,6 +34,17 @@ pub trait StaticTransactionWithMeta: TransactionMeta + SVMStaticTransaction {
     /// Returns the serialized transaction size in bytes.
     /// Runtime metadata is not included.
     fn serialized_size(&self) -> usize;
+
+    /// Returns the key this transaction is indexed by in signature-keyed
+    /// indexes: its first signature, or the index key of its transaction ID
+    /// for a v2 transaction or any transaction without an Ed25519 first
+    /// signature (#763).
+    fn index_key(&self) -> Signature {
+        match (self.version(), self.signature().as_ed25519()) {
+            (TransactionVersion::Number(2), _) | (_, None) => txid::index_key(self.txid()),
+            (_, Some(signature)) => *signature,
+        }
+    }
 }
 
 pub trait TransactionWithMeta: StaticTransactionWithMeta + SVMTransaction {

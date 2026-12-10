@@ -71,7 +71,7 @@ solana-keypair = { workspace = true }
 solana-leader-schedule = { workspace = true }
 solana-ledger = { workspace = true }
 solana-measure = { workspace = true }
-solana-message = { workspace = true }
+solana-message = { workspace = true, features = ["blake3"] }
 solana-metrics = { workspace = true }
 solana-net-utils = { workspace = true }
 solana-perf = { workspace = true }

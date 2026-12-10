@@ -74,7 +74,10 @@ use {
     solana_signer::Signer,
     solana_storage_bigtable::Error as StorageError,
     solana_svm_transaction::svm_message::SVMStaticMessage,
-    solana_transaction::sanitized::MessageHash,
+    solana_transaction::{
+        sanitized::MessageHash,
+        txid::{display_index_key, from_index_key, parse_index_key},
+    },
     solana_transaction_error::TransactionError,
     solana_transaction_status::{
         BlockEncodingOptions, ConfirmedBlock, ConfirmedTransactionStatusWithSignature,
@@ -1636,6 +1639,7 @@ impl JsonRpcRequestProcessor {
                     || status.slot <= highest_complete_transaction_history_root)
                     .then_some(status)
             } else if search_transaction_history {
+                let signature = self.resolve_index_key(signature)?;
                 if let Some(status) = self
                     .blockstore
                     .get_rooted_transaction_status(signature)
@@ -1678,6 +1682,20 @@ impl JsonRpcRequestProcessor {
             context: RpcResponseContext::new(context_slot),
             value: statuses,
         })
+    }
+
+    /// Resolves the index key of a transaction ID to the signature the
+    /// transaction is indexed by in transaction history, if it is not indexed
+    /// by its ID (#763).
+    fn resolve_index_key(&self, key: Signature) -> Result<Signature> {
+        let Some(txid) = from_index_key(&key) else {
+            return Ok(key);
+        };
+        Ok(self
+            .blockstore
+            .read_transaction_id(&txid)
+            .map_err(|_| Error::internal_error())?
+            .unwrap_or(key))
     }
 
     fn get_transaction_status(
@@ -1725,6 +1743,7 @@ impl JsonRpcRequestProcessor {
         config: Option<RpcEncodingConfigWrapper<RpcTransactionConfig>>,
     ) -> Result<Option<EncodedConfirmedTransactionWithStatusMeta>> {
         self.check_if_transaction_history_enabled()?;
+        let signature = self.resolve_index_key(signature)?;
 
         let config = config
             .map(|config| config.convert_to_current())
@@ -2203,10 +2222,10 @@ fn verify_hash(input: &str) -> Result<Hash> {
         .map_err(|e| Error::invalid_params(format!("Invalid param: {e:?}")))
 }
 
+/// Parses a base58 signature, or a hex transaction ID as its index key (#763).
 fn verify_signature(input: &str) -> Result<Signature> {
-    input
-        .parse()
-        .map_err(|e| Error::invalid_params(format!("Invalid param: {e:?}")))
+    parse_index_key(input)
+        .ok_or_else(|| Error::invalid_params("Invalid param: invalid signature or transaction ID"))
 }
 
 fn verify_and_parse_signatures_for_address_params(
@@ -2976,8 +2995,10 @@ pub mod rpc_full {
     use {
         super::*,
         agave_transaction_view::message_view::SanitizedMessageView,
-        solana_runtime_transaction::transaction_meta::TransactionMeta,
-        solana_svm_transaction::{svm_message::SVMMessage, svm_transaction::SVMStaticTransaction},
+        solana_runtime_transaction::{
+            transaction_meta::TransactionMeta, transaction_with_meta::StaticTransactionWithMeta,
+        },
+        solana_svm_transaction::svm_message::SVMMessage,
         solana_transaction_status::{
             UiInnerInstructions, UiLoadedAddresses, parse_ui_inner_instructions,
         },
@@ -3357,19 +3378,9 @@ pub mod rpc_full {
             let transaction = resolve_transaction_view(sanitized_transaction_view, preflight_bank)?;
             let blockhash = *transaction.recent_blockhash();
             let message_hash = *transaction.message_hash();
-            // TODO(#763): a v2 transaction with a typed fee payer has no Ed25519
-            // signature to identify it. Until the transaction ID discussion settles
-            // on a replacement, such transactions are retried under a key derived
-            // from their message hash, which is returned as their identifier.
-            let (signature, id) = match transaction.signature().as_ed25519() {
-                Some(signature) => (*signature, signature.to_string()),
-                None => {
-                    let mut key = [0u8; 64];
-                    key[..32].copy_from_slice(message_hash.as_ref());
-                    key[32..].copy_from_slice(message_hash.as_ref());
-                    (Signature::from(key), message_hash.to_string())
-                }
-            };
+            // A v2 transaction is identified by its hex transaction ID (#763).
+            let signature = transaction.index_key();
+            let id = display_index_key(&signature);
 
             let mut last_valid_block_height = preflight_bank
                 .get_blockhash_last_valid_block_height(&blockhash)
@@ -3946,6 +3957,15 @@ fn resolve_transaction_view<D: AsRef<[u8]>>(
     transaction: SanitizedTransactionView<D>,
     bank: &Bank,
 ) -> Result<RuntimeTransaction<ResolvedTransactionView<D>>> {
+    // SIMD-0759: v2 transactions are only valid once activated. Reject them
+    // here rather than accept transactions that cannot land.
+    if transaction.has_typed_signatures() && !bank.feature_set.snapshot().typed_transaction_signers
+    {
+        return Err(Error::invalid_params(format!(
+            "invalid transaction: {}",
+            TransactionError::SanitizeFailure
+        )));
+    }
     let loaded_addresses = bank
         .load_addresses_for_view(&transaction)
         .map(|(loaded_addresses, _deactivation_slot)| loaded_addresses)
@@ -7409,10 +7429,17 @@ pub mod tests {
             verify_signature(&tx.signatures[0].to_string()).unwrap(),
             tx.signatures[0]
         );
+        let txid = hash(&[1]);
+        assert_eq!(
+            verify_signature(&solana_transaction::txid::to_hex(&txid)).unwrap(),
+            solana_transaction::txid::index_key(&txid)
+        );
         let bad_signature = "a1b2c3d4";
         assert_eq!(
             verify_signature(bad_signature),
-            Err(Error::invalid_params("Invalid param: WrongSize"))
+            Err(Error::invalid_params(
+                "Invalid param: invalid signature or transaction ID"
+            ))
         );
     }
 

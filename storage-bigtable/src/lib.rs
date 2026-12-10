@@ -889,7 +889,7 @@ impl LedgerStorage {
                 Ok(None)
             }
             Some(tx_with_meta) => {
-                if tx_with_meta.transaction_signature() != signature {
+                if tx_with_meta.transaction_signature() != *signature {
                     warn!("Transaction info or confirmed block for {signature} is corrupt");
                     Ok(None)
                 } else {
@@ -1131,12 +1131,8 @@ impl LedgerStorage {
             let VersionedTransactionWithStatusMeta { meta, transaction } = transaction_with_meta;
             let err = meta.status.clone().err();
             let index = index as u32;
-            // TODO(#763): store transactions with typed signatures by their
-            // transaction ID.
-            let signature = *transaction
-                .signatures
-                .first()
-                .and_then(|signature| signature.as_ed25519())
+            let signature = transaction
+                .index_key()
                 .expect("transaction's first signature is Ed25519");
             let memo = extract_and_fmt_memos(transaction_with_meta);
 
@@ -1321,12 +1317,8 @@ impl LedgerStorage {
                 }
                 TransactionWithStatusMeta::Complete(tx_with_meta) => {
                     let VersionedTransactionWithStatusMeta { transaction, meta } = tx_with_meta;
-                    // TODO(#763): store transactions with typed signatures by
-                    // their transaction ID.
-                    let signature = *transaction
-                        .signatures
-                        .first()
-                        .and_then(|signature| signature.as_ed25519())
+                    let signature = transaction
+                        .index_key()
                         .expect("transaction's first signature is Ed25519");
                     let index = index as u32;
                     let err = meta.status.clone().err();

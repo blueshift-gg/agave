@@ -236,13 +236,7 @@ impl CompletedDataSetsService {
 
         for entry in entries {
             for tx in &entry.transactions {
-                // TODO(#763): notify transactions with typed signatures by
-                // their transaction ID.
-                let Some(signature) = tx
-                    .signatures
-                    .first()
-                    .and_then(|signature| signature.as_ed25519().copied())
-                else {
+                let Some(signature) = tx.index_key() else {
                     continue;
                 };
 

@@ -186,6 +186,14 @@ pub mod columns {
     pub struct TransactionMemos;
 
     #[derive(Debug)]
+    /// The transaction IDs column: maps the ID of a transaction that is not
+    /// indexed by its ID to the signature it is indexed by (#763)
+    ///
+    /// * index type: `(`[`Hash`]`, `[`Slot`])`
+    /// * value type: [`Signature`]
+    pub struct TransactionIds;
+
+    #[derive(Debug)]
     /// The rewards column
     ///
     /// * index type: `u64` (see [`SlotColumn`])
@@ -325,6 +333,10 @@ impl TypedColumn for columns::TransactionMemos {
     type Type = String;
 }
 
+impl TypedColumn for columns::TransactionIds {
+    type Type = Signature;
+}
+
 impl<T: SlotColumn> Column for T {
     type Index = Slot;
     type Key = [u8; std::mem::size_of::<Slot>()];
@@ -454,6 +466,37 @@ impl Column for columns::TransactionMemos {
 }
 impl ColumnName for columns::TransactionMemos {
     const NAME: &'static str = "transaction_memos";
+}
+
+impl Column for columns::TransactionIds {
+    type Index = (Hash, Slot);
+    type Key = [u8; HASH_BYTES + std::mem::size_of::<Slot>()];
+
+    #[inline]
+    fn key((txid, slot): &Self::Index) -> Self::Key {
+        convert_column_index_to_key_bytes!(Key,
+            ..32 => txid.as_ref(),
+            32.. => &slot.to_be_bytes(),
+        )
+    }
+
+    fn index(key: &[u8]) -> Self::Index {
+        convert_column_key_bytes_to_index!(key,
+             0..32 => Hash::new_from_array,
+            32..40 => Slot::from_be_bytes,
+        )
+    }
+
+    fn slot(index: Self::Index) -> Slot {
+        index.1
+    }
+
+    fn as_index(index: u64) -> Self::Index {
+        (Hash::default(), index)
+    }
+}
+impl ColumnName for columns::TransactionIds {
+    const NAME: &'static str = "transaction_ids";
 }
 
 impl SlotColumn for columns::Rewards {}

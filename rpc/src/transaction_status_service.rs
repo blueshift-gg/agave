@@ -12,6 +12,7 @@ use {
     itertools::izip,
     solana_clock::Slot,
     solana_ledger::blockstore::{Blockstore, BlockstoreError},
+    solana_message::SanitizedMessage,
     solana_runtime::{
         bank::{Bank, KeyedRewardsAndNumPartitions},
         dependency_tracker::DependencyTracker,
@@ -20,6 +21,7 @@ use {
         },
     },
     solana_svm::transaction_commit_result::CommittedTransaction,
+    solana_transaction::txid,
     solana_transaction_status::{
         Reward, RewardsAndNumPartitions, TransactionStatusMeta, extract_and_fmt_memos,
         map_inner_instructions,
@@ -283,11 +285,23 @@ impl TransactionStatusService {
                     let Ok(committed_tx) = commit_result else {
                         continue;
                     };
-                    // TODO(#763): record transactions with typed signatures by
-                    // their transaction ID. Until then their history is not stored.
-                    let Some(&signature) = transaction.signature().as_ed25519() else {
-                        continue;
+                    // A v2 transaction is indexed by its ID, its message hash.
+                    // Other transactions are indexed by their signature and can
+                    // also be found by their ID (#763).
+                    let txid = *transaction.message_hash();
+                    let is_v2 = matches!(transaction.message(), SanitizedMessage::V2(_));
+                    let signature = if is_v2 {
+                        txid::index_key(&txid)
+                    } else {
+                        *transaction
+                            .signature()
+                            .as_ed25519()
+                            .expect("non-v2 transactions are signed with Ed25519")
                     };
+                    if !is_v2 && let Some(batch) = status_and_memos_batch.as_mut()
+                    {
+                        blockstore.add_transaction_id_to_batch(&txid, slot, &signature, batch)?;
+                    }
 
                     let CommittedTransaction {
                         status,

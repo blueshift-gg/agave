@@ -17,7 +17,10 @@ use {
         bank_forks::BankForks,
         commitment::BlockCommitmentCache,
     },
-    solana_runtime_transaction::runtime_transaction::RuntimeTransaction,
+    solana_runtime_transaction::{
+        runtime_transaction::RuntimeTransaction, transaction_meta::TransactionMeta,
+        transaction_with_meta::StaticTransactionWithMeta,
+    },
     solana_send_transaction_service::send_transaction_service::TransactionInfo,
     solana_signature::Signature,
     solana_transaction::{sanitized::MessageHash, versioned::VersionedTransaction},
@@ -209,11 +212,7 @@ impl Banks for BanksServer {
             .root_bank()
             .get_blockhash_last_valid_block_height(blockhash)
             .unwrap();
-        let signature = transaction
-            .signatures
-            .first()
-            .and_then(|signature| signature.as_ed25519().copied())
-            .unwrap_or_default();
+        let signature = transaction.index_key().unwrap_or_default();
         let info = TransactionInfo::new(
             message_hash,
             signature,
@@ -327,12 +326,7 @@ impl Banks for BanksServer {
             .bank(commitment)
             .get_blockhash_last_valid_block_height(&blockhash)
             .unwrap();
-        // TODO(#763): track transactions with typed signatures by their
-        // transaction ID.
-        let signature = *sanitized_transaction
-            .signature()
-            .as_ed25519()
-            .expect("transaction's first signature is Ed25519");
+        let signature = sanitized_transaction.index_key();
         let info = TransactionInfo::new(
             *message_hash,
             signature,

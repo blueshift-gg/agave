@@ -124,8 +124,9 @@ impl SerializableTransaction for Transaction {
 }
 impl SerializableTransaction for VersionedTransaction {
     fn get_signature(&self) -> &Signature {
-        // TODO(#763): transactions with typed signatures are identified by
-        // their transaction ID, which RPC confirmation does not support yet.
+        // TODO(#763): a v2 transaction is identified by its transaction ID
+        // (`VersionedTransaction::index_key`), which this borrowing interface
+        // cannot return; RPC client confirmation does not support it yet.
         self.signatures
             .first()
             .and_then(|signature| signature.as_ed25519())

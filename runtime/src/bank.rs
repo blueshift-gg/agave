@@ -203,6 +203,7 @@ use {
     solana_transaction::{
         Transaction, TransactionVerificationMode,
         sanitized::{MessageHash, SanitizedTransaction},
+        txid,
         versioned::VersionedTransaction,
     },
     solana_transaction_context::{
@@ -3748,9 +3749,9 @@ impl Bank {
                     // Add the transaction signature to the status cache so that transaction
                     // status can be queried by transaction signature over RPC. A v2
                     // transaction may have a typed first signature, which is not
-                    // inserted (SIMD-0759); its message hash is already in the status
-                    // cache. TODO(#763): index transactions by their replacement
-                    // identifier.
+                    // inserted (SIMD-0759). Every transaction can be queried by its
+                    // transaction ID, its message hash, which is already in the status
+                    // cache (#763).
                     if let Some(signature) = tx.signature().as_ed25519() {
                         status_cache.insert(
                             tx.recent_blockhash(),
@@ -4451,13 +4452,7 @@ impl Bank {
         if store {
             Some((
                 TransactionLogInfo {
-                    // TODO(#763): log transactions with typed signatures by
-                    // their transaction ID.
-                    signature: transaction
-                        .signature()
-                        .as_ed25519()
-                        .copied()
-                        .unwrap_or_default(),
+                    signature: transaction.index_key(),
                     result: execution_details.status.clone(),
                     log_messages: log_messages.clone(),
                 },
@@ -5473,9 +5468,13 @@ impl Bank {
         blockhash: &Hash,
     ) -> Option<Result<()>> {
         let rcache = self.status_cache.read().unwrap();
-        rcache
-            .get_status(signature, blockhash, &self.ancestors)
-            .map(|v| v.1)
+        // The index key of a transaction ID is looked up by the ID itself: the
+        // message hash the duplicate check records (#763).
+        match txid::from_index_key(signature) {
+            Some(txid) => rcache.get_status(txid, blockhash, &self.ancestors),
+            None => rcache.get_status(signature, blockhash, &self.ancestors),
+        }
+        .map(|v| v.1)
     }
 
     pub fn get_transaction_status_and_slot_from_status_cache(
@@ -5489,9 +5488,15 @@ impl Bank {
             .map(|(slot, status)| (slot, status.is_ok()))
     }
 
+    /// Looks a transaction up by its signature, or by the index key of its
+    /// transaction ID, which finds it by the message hash the duplicate check
+    /// records, whatever its version (#763).
     pub fn get_signature_status_slot(&self, signature: &Signature) -> Option<(Slot, Result<()>)> {
         let rcache = self.status_cache.read().unwrap();
-        rcache.get_status_any_blockhash(signature, &self.ancestors)
+        match txid::from_index_key(signature) {
+            Some(txid) => rcache.get_status_any_blockhash(txid, &self.ancestors),
+            None => rcache.get_status_any_blockhash(signature, &self.ancestors),
+        }
     }
 
     pub fn get_signature_status(&self, signature: &Signature) -> Option<Result<()>> {

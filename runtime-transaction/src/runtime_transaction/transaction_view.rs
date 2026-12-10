@@ -512,4 +512,116 @@ mod tests {
             serialized_transaction.len()
         );
     }
+
+    /// The leader hashes the raw message bytes it received, while replay
+    /// hashes the message decoded out of an entry and encoded again. Both must
+    /// agree for every transaction the leader accepts, or they disagree on
+    /// which transactions are duplicates and on transaction IDs (#763).
+    /// Mutate valid transactions of every version and check each one the view
+    /// accepts.
+    #[test]
+    fn test_txid_of_raw_and_reencoded_message_agree() {
+        use {
+            solana_message::{VersionedMessage, v1},
+            solana_signer::Signer,
+        };
+
+        let keypair = Keypair::new();
+        let blockhash = Hash::new_unique();
+        let transfer = system_instruction::transfer(&keypair.pubkey(), &Pubkey::new_unique(), 1);
+        let lookup_table = AddressLookupTableAccount {
+            key: Pubkey::new_unique(),
+            addresses: vec![Pubkey::new_unique(), Pubkey::new_unique()],
+        };
+        let lookup_transfer =
+            system_instruction::transfer(&keypair.pubkey(), &lookup_table.addresses[0], 1);
+        let v1_message = || {
+            v1::Message::try_compile_with_config(
+                &keypair.pubkey(),
+                std::slice::from_ref(&transfer),
+                blockhash,
+                v1::TransactionConfig {
+                    compute_unit_limit: Some(10_000),
+                    ..v1::TransactionConfig::empty()
+                },
+            )
+            .unwrap()
+        };
+        let signers: [&dyn solana_typed_signature::TypedSigner; 1] = [&keypair];
+        let templates = [
+            VersionedTransaction::from(system_transaction::transfer(
+                &keypair,
+                &Pubkey::new_unique(),
+                1,
+                blockhash,
+            )),
+            VersionedTransaction::try_new(
+                VersionedMessage::V0(
+                    v0::Message::try_compile(
+                        &keypair.pubkey(),
+                        &[lookup_transfer],
+                        &[lookup_table],
+                        blockhash,
+                    )
+                    .unwrap(),
+                ),
+                &[&keypair],
+            )
+            .unwrap(),
+            VersionedTransaction::try_new(VersionedMessage::V1(v1_message()), &[&keypair]).unwrap(),
+            VersionedTransaction::try_new_typed(VersionedMessage::V2(v1_message()), &signers)
+                .unwrap(),
+        ];
+
+        // xorshift64, so failures reproduce.
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move |bound: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % bound as u64) as usize
+        };
+
+        for template in templates {
+            let original = wincode::serialize(&template).unwrap();
+            let mut accepted = 0;
+            for _ in 0..20_000 {
+                let mut bytes = original.clone();
+                for _ in 0..1 + next(3) {
+                    let at = next(bytes.len() + 1);
+                    match next(5) {
+                        0 if at < bytes.len() => bytes[at] = next(256) as u8,
+                        1 => bytes.insert(at, next(256) as u8),
+                        2 if at < bytes.len() => {
+                            bytes.remove(at);
+                        }
+                        3 => bytes.extend((0..1 + next(8)).map(|_| next(256) as u8)),
+                        _ => bytes.truncate(at),
+                    }
+                }
+
+                let Ok(view) = SanitizedTransactionView::try_new_sanitized(&bytes[..]) else {
+                    continue;
+                };
+                accepted += 1;
+                let decoded: VersionedTransaction =
+                    wincode::deserialize(&bytes).unwrap_or_else(|err| {
+                        panic!("view accepted bytes that do not decode ({err}): {bytes:02x?}")
+                    });
+                let reencoded = decoded.message.serialize();
+                assert_eq!(
+                    reencoded,
+                    view.message_data(),
+                    "raw and re-encoded messages differ: {bytes:02x?}"
+                );
+                assert_eq!(
+                    decoded.message.txid(),
+                    VersionedMessage::txid_raw_message(view.message_data())
+                );
+            }
+            // The mutations must reach the comparison, not only the parser's
+            // error paths.
+            assert!(accepted > 100, "only {accepted} mutants parsed");
+        }
+    }
 }

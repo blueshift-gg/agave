@@ -41,6 +41,7 @@ use {
     solana_signature::Signature,
     solana_transaction::{
         Transaction,
+        txid::display_index_key,
         versioned::{TransactionVersion, VersionedTransaction},
     },
     solana_transaction_error::TransactionError,
@@ -356,7 +357,9 @@ impl ConfirmedBlock {
                 Some(
                     self.transactions
                         .into_iter()
-                        .map(|tx_with_meta| tx_with_meta.transaction_signature().to_string())
+                        .map(|tx_with_meta| {
+                            display_index_key(&tx_with_meta.transaction_signature())
+                        })
                         .collect(),
                 ),
             ),
@@ -443,16 +446,13 @@ impl TransactionWithStatusMeta {
         }
     }
 
-    pub fn transaction_signature(&self) -> &Signature {
+    /// The key this transaction is indexed by: its first signature, or the
+    /// index key of its transaction ID for a v2 transaction (#763).
+    pub fn transaction_signature(&self) -> Signature {
         match self {
-            Self::MissingMetadata(transaction) => &transaction.signatures[0],
-            // TODO(#763): transactions with typed signatures are identified
-            // by their transaction ID, which transaction history does not support
-            // yet.
+            Self::MissingMetadata(transaction) => transaction.signatures[0],
             Self::Complete(VersionedTransactionWithStatusMeta { transaction, .. }) => transaction
-                .signatures
-                .first()
-                .and_then(|signature| signature.as_ed25519())
+                .index_key()
                 .expect("transaction's first signature is Ed25519"),
         }
     }

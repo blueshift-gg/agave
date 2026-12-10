@@ -6831,6 +6831,44 @@ fn test_write_transaction_memos() {
 }
 
 #[test]
+fn test_transaction_ids() {
+    let ledger_path = get_tmp_ledger_path_auto_delete!();
+    let blockstore =
+        Blockstore::open(ledger_path.path()).expect("Expected to be able to open database ledger");
+    let txid = Hash::new_unique();
+    let signature = Signature::new_unique();
+    assert_eq!(blockstore.read_transaction_id(&txid).unwrap(), None);
+
+    blockstore
+        .write_transaction_id(&txid, 4, &signature)
+        .unwrap();
+    assert_eq!(
+        blockstore.read_transaction_id(&txid).unwrap(),
+        Some(signature)
+    );
+
+    let mut batch = blockstore.get_write_batch();
+    let other_txid = Hash::new_unique();
+    let other_signature = Signature::new_unique();
+    blockstore
+        .add_transaction_id_to_batch(&other_txid, 5, &other_signature, &mut batch)
+        .unwrap();
+    blockstore.write_batch(batch).unwrap();
+    assert_eq!(
+        blockstore.read_transaction_id(&other_txid).unwrap(),
+        Some(other_signature)
+    );
+    assert_eq!(
+        blockstore.read_transaction_id(&txid).unwrap(),
+        Some(signature)
+    );
+    assert_eq!(
+        blockstore.read_transaction_id(&Hash::new_unique()).unwrap(),
+        None
+    );
+}
+
+#[test]
 fn test_add_transaction_memos_to_batch() {
     let ledger_path = get_tmp_ledger_path_auto_delete!();
     let blockstore =

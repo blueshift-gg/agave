@@ -185,6 +185,7 @@ impl Rocks {
             new_cf_descriptor::<columns::TransactionStatus>(options, oldest_slot),
             new_cf_descriptor::<columns::AddressSignatures>(options, oldest_slot),
             new_cf_descriptor::<columns::TransactionMemos>(options, oldest_slot),
+            new_cf_descriptor::<columns::TransactionIds>(options, oldest_slot),
             new_cf_descriptor::<columns::Rewards>(options, oldest_slot),
             new_cf_descriptor::<columns::Blocktime>(options, oldest_slot),
             new_cf_descriptor::<columns::PerfSamples>(options, oldest_slot),
@@ -240,7 +241,7 @@ impl Rocks {
         cf_descriptors
     }
 
-    const fn columns() -> [&'static str; 24] {
+    const fn columns() -> [&'static str; 25] {
         [
             columns::ErasureMeta::NAME,
             columns::DeadSlots::NAME,
@@ -255,6 +256,7 @@ impl Rocks {
             columns::TransactionStatus::NAME,
             columns::AddressSignatures::NAME,
             columns::TransactionMemos::NAME,
+            columns::TransactionIds::NAME,
             columns::Rewards::NAME,
             columns::Blocktime::NAME,
             columns::PerfSamples::NAME,
@@ -1262,6 +1264,7 @@ fn should_enable_cf_compaction(cf_name: &str) -> bool {
         cf_name,
         columns::TransactionStatus::NAME
             | columns::TransactionMemos::NAME
+            | columns::TransactionIds::NAME
             | columns::AddressSignatures::NAME
     )
 }

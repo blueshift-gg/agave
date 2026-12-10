@@ -256,14 +256,11 @@ where
         let wire_transaction =
             wincode::serialize(&transaction).expect("serialize Transaction in send_batch");
         self.send_wire_transaction(wire_transaction);
-        // A v2 transaction's first signature need not be Ed25519 (SIMD-0759).
-        transaction
-            .signatures
-            .first()
-            .and_then(|signature| signature.as_ed25519().copied())
-            .ok_or_else(|| {
-                TransportError::Custom("transaction has no Ed25519 first signature".to_string())
-            })
+        // The first signature, or the transaction ID's index key for a v2
+        // transaction (#763).
+        transaction.index_key().ok_or_else(|| {
+            TransportError::Custom("transaction has no Ed25519 first signature".to_string())
+        })
     }
 
     fn async_send_versioned_transaction_batch(

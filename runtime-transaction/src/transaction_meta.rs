@@ -34,6 +34,11 @@ use {
 
 pub trait TransactionMeta {
     fn message_hash(&self) -> &Hash;
+    /// The transaction ID: the message hash, which validators reject
+    /// duplicate transactions by (#763).
+    fn txid(&self) -> &Hash {
+        self.message_hash()
+    }
     fn signature_details(&self) -> &TransactionSignatureDetails;
     fn transaction_configuration(
         &self,
