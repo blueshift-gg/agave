@@ -662,7 +662,7 @@ fn filter_logs_results(
     LastNotifiedSlot,
 ) {
     let responses = logs.into_iter().flatten().map(|log| RpcLogsResponse {
-        signature: log.signature.to_string(),
+        signature: solana_transaction::txid::display_index_key(&log.signature),
         err: log.result.err().map(Into::into),
         logs: log.log_messages,
     });

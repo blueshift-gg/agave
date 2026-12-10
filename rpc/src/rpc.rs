@@ -1855,6 +1855,9 @@ impl JsonRpcRequestProcessor {
         config: RpcContextConfig,
     ) -> Result<Vec<RpcConfirmedTransactionStatusWithSignature>> {
         self.check_if_transaction_history_enabled()?;
+        // `before` and `until` may be transaction IDs (#763).
+        let before = before.map(|key| self.resolve_index_key(key)).transpose()?;
+        let until = until.map(|key| self.resolve_index_key(key)).transpose()?;
 
         let commitment = config.commitment.unwrap_or_default();
         check_is_at_least_confirmed(commitment)?;
@@ -1916,7 +1919,10 @@ impl JsonRpcRequestProcessor {
             results
                 .into_iter()
                 .map(|x| {
+                    // A v2 transaction is listed by its hex transaction ID (#763).
+                    let signature = display_index_key(&x.signature);
                     let mut item: RpcConfirmedTransactionStatusWithSignature = x.into();
+                    item.signature = signature;
                     if item.slot <= highest_super_majority_root {
                         item.confirmation_status = Some(TransactionConfirmationStatus::Finalized);
                     } else {
@@ -1949,7 +1955,7 @@ impl JsonRpcRequestProcessor {
                             Ok(_) => {}
                             Err(StorageError::SignatureNotFound(not_found_signature)) => {
                                 return Err(RpcCustomError::FilterTransactionNotFound {
-                                    signature: not_found_signature.to_string(),
+                                    signature: display_index_key(&not_found_signature),
                                 }
                                 .into());
                             }
@@ -2017,7 +2023,7 @@ impl JsonRpcRequestProcessor {
                         // bigtable_before is checked above
                         // SignatureNotFound means the blockstore before was not found, or the until signature was never found.
                         return Err(RpcCustomError::FilterTransactionNotFound {
-                            signature: not_found_signature.to_string(),
+                            signature: display_index_key(&not_found_signature),
                         }
                         .into());
                     }
@@ -2031,13 +2037,13 @@ impl JsonRpcRequestProcessor {
                 // Return an error to the user if either before/until were provided but not found.
                 if !found_before && let Some(signature) = before {
                     return Err(RpcCustomError::FilterTransactionNotFound {
-                        signature: signature.to_string(),
+                        signature: display_index_key(&signature),
                     }
                     .into());
                 }
                 if !found_until && let Some(signature) = until {
                     return Err(RpcCustomError::FilterTransactionNotFound {
-                        signature: signature.to_string(),
+                        signature: display_index_key(&signature),
                     }
                     .into());
                 }
@@ -3961,10 +3967,9 @@ fn resolve_transaction_view<D: AsRef<[u8]>>(
     // here rather than accept transactions that cannot land.
     if transaction.has_typed_signatures() && !bank.feature_set.snapshot().typed_transaction_signers
     {
-        return Err(Error::invalid_params(format!(
-            "invalid transaction: {}",
-            TransactionError::SanitizeFailure
-        )));
+        return Err(Error::invalid_params(
+            "invalid transaction: v2 transactions are not active on this cluster yet",
+        ));
     }
     let loaded_addresses = bank
         .load_addresses_for_view(&transaction)
@@ -9948,5 +9953,46 @@ pub mod tests {
                 },
             ],
         );
+    }
+
+    #[test]
+    fn test_resolve_v2_transaction_before_activation() {
+        let keypair = Keypair::new();
+        let message = solana_message::v1::Message::try_compile_with_config(
+            &keypair.pubkey(),
+            &[],
+            Hash::new_unique(),
+            solana_message::v1::TransactionConfig::empty(),
+        )
+        .unwrap();
+        let signers: [&dyn solana_typed_signature::TypedSigner; 1] = [&keypair];
+        let transaction = VersionedTransaction::try_new_typed(
+            solana_message::VersionedMessage::V2(message),
+            &signers,
+        )
+        .unwrap();
+        let wire_transaction = wincode::serialize(&transaction).unwrap();
+
+        for active in [false, true] {
+            let mut genesis = create_genesis_config(TEST_MINT_LAMPORTS);
+            if !active {
+                genesis
+                    .genesis_config
+                    .accounts
+                    .remove(&agave_feature_set::typed_transaction_signers::id());
+            }
+            let bank = Bank::new_for_tests(&genesis.genesis_config);
+            let view =
+                SanitizedTransactionView::try_new_sanitized(wire_transaction.as_slice()).unwrap();
+            let result = resolve_transaction_view(view, &bank);
+            if active {
+                assert!(result.is_ok());
+            } else {
+                assert_eq!(
+                    result.err().unwrap().message,
+                    "invalid transaction: v2 transactions are not active on this cluster yet"
+                );
+            }
+        }
     }
 }

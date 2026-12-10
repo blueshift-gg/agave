@@ -140,6 +140,7 @@ solana-sha256-hasher = { workspace = true }
 solana-slot-hashes = { workspace = true }
 solana-stake-interface = { workspace = true }
 solana-svm-log-collector = { path = "../svm-log-collector", features = ["agave-unstable-api"] }
+solana-typed-signature = { workspace = true }
 solana-vote-interface = { workspace = true, features = ["wincode"] }
 test-case = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

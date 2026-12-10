@@ -33,7 +33,6 @@ use {
             RpcSignatureResult, RpcVersionInfo, SlotInfo, SlotUpdate,
         },
     },
-    solana_signature::Signature,
     solana_transaction_status::UiTransactionEncoding,
     std::{str::FromStr, sync::Arc},
 };
@@ -506,7 +505,14 @@ impl RpcSolPubSubInternal for RpcSolPubSubImpl {
     ) -> Result<SubscriptionId> {
         let config = config.unwrap_or_default();
         let params = SignatureSubscriptionParams {
-            signature: param::<Signature>(&signature_str, "signature")?,
+            // A base58 signature, or a hex transaction ID (#763).
+            signature: solana_transaction::txid::parse_index_key(&signature_str).ok_or_else(
+                || Error {
+                    code: ErrorCode::InvalidParams,
+                    message: "Invalid Request: Invalid signature provided".to_string(),
+                    data: None,
+                },
+            )?,
             commitment: config.commitment.unwrap_or_default(),
             enable_received_notification: config.enable_received_notification.unwrap_or_default(),
         };
