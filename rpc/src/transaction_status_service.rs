@@ -583,6 +583,7 @@ pub(crate) mod tests {
     }
 
     struct TestNotification {
+        signature: Signature,
         meta: TransactionStatusMeta,
         transaction: VersionedTransaction,
     }
@@ -605,7 +606,7 @@ pub(crate) mod tests {
             slot: Slot,
             bank_id: BankId,
             transaction_index: usize,
-            _signature: &Signature,
+            signature: &Signature,
             message_hash: &Hash,
             transaction_status_meta: &TransactionStatusMeta,
             transaction: &VersionedTransaction,
@@ -618,6 +619,7 @@ pub(crate) mod tests {
                     message_hash: *message_hash,
                 },
                 TestNotification {
+                    signature: *signature,
                     meta: transaction_status_meta.clone(),
                     transaction: transaction.clone(),
                 },
@@ -978,6 +980,114 @@ pub(crate) mod tests {
             expected_transaction2.message_hash(),
             &result2.transaction.message.hash(),
         );
+    }
+
+    #[test]
+    fn test_notify_v2_transaction_by_index_key() {
+        let genesis_config = create_genesis_config(2).genesis_config;
+        let (bank, _bank_forks) = Bank::new_with_bank_forks_for_tests(&genesis_config);
+
+        let (transaction_status_sender, transaction_status_receiver) = bounded(1024);
+        let ledger_path = get_tmp_ledger_path_auto_delete!();
+        let blockstore = Arc::new(Blockstore::open(ledger_path.path()).unwrap());
+
+        let legacy = build_test_transaction_legacy();
+        let legacy_signature = legacy.signatures[0];
+        let legacy = VersionedTransaction::from(legacy);
+        let keypair = Keypair::new();
+        let message = solana_message::v1::Message::try_compile_with_config(
+            &keypair.pubkey(),
+            &[],
+            Hash::new_unique(),
+            solana_message::v1::TransactionConfig::empty(),
+        )
+        .unwrap();
+        let signers: [&dyn solana_typed_signature::TypedSigner; 1] = [&keypair];
+        let v2 = VersionedTransaction::try_new_typed(
+            solana_message::VersionedMessage::V2(message),
+            &signers,
+        )
+        .unwrap();
+        let (legacy_txid, v2_txid) = (legacy.txid(), v2.txid());
+        let [legacy, v2] = [legacy, v2].map(|transaction| {
+            SanitizedTransaction::try_create(
+                transaction,
+                MessageHash::Compute,
+                SimpleAddressLoader::Disabled,
+                &ReservedAccountKeys::empty_key_set(),
+            )
+            .unwrap()
+        });
+
+        let commit_result = Ok(CommittedTransaction {
+            status: Ok(()),
+            log_messages: None,
+            inner_instructions: None,
+            return_data: None,
+            executed_units: 0,
+            fee_details: FeeDetails::default(),
+            loaded_account_stats: TransactionLoadedAccountsStats::default(),
+            fee_payer_post_balance: Some(0),
+        });
+        let slot = bank.slot();
+        let bank_id = bank.bank_id();
+        let transaction_status_batch = TransactionStatusBatch {
+            slot,
+            bank_id,
+            transactions: vec![legacy, v2],
+            commit_results: vec![commit_result.clone(), commit_result],
+            balances: TransactionBalancesSet {
+                pre_balances: vec![vec![1], vec![1]],
+                post_balances: vec![vec![1], vec![1]],
+            },
+            token_balances: TransactionTokenBalancesSet {
+                pre_token_balances: vec![vec![], vec![]],
+                post_token_balances: vec![vec![], vec![]],
+            },
+            costs: vec![None, None],
+            transaction_indexes: vec![0, 1],
+        };
+
+        let test_notifier = Arc::new(TestTransactionNotifier::new());
+        let transaction_status_service = TransactionStatusService::new(
+            transaction_status_receiver,
+            Arc::new(AtomicU64::default()),
+            Arc::new(AtomicU64::default()),
+            blockstore,
+            TransactionStatusServiceConfig {
+                transaction_notifier: Some(test_notifier.clone()),
+                ..TransactionStatusServiceConfig::default_for_tests()
+            },
+            Arc::new(AtomicBool::new(false)),
+            None,
+        );
+        transaction_status_sender
+            .send(TransactionStatusMessage::Batch((
+                transaction_status_batch,
+                None,
+            )))
+            .unwrap();
+        transaction_status_service.join().unwrap();
+
+        // Both are identified by their transaction ID, the message hash. The
+        // signature field carries a legacy transaction's signature and a v2
+        // transaction's index key (#763).
+        let notification = |transaction_index, txid| {
+            test_notifier
+                .notifications
+                .get(&TestNotifierKey {
+                    slot,
+                    bank_id,
+                    transaction_index,
+                    message_hash: txid,
+                })
+                .unwrap()
+                .signature
+        };
+        assert_eq!(notification(0, legacy_txid), legacy_signature);
+        let v2_signature = notification(1, v2_txid);
+        assert_eq!(v2_signature, txid::index_key(&v2_txid));
+        assert_eq!(txid::from_index_key(&v2_signature), Some(v2_txid));
     }
 
     #[test]
