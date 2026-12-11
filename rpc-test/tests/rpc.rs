@@ -632,3 +632,158 @@ fn deserialize_rpc_error() -> ClientResult<()> {
         }
     }
 }
+
+/// Sends a v2 transaction and a legacy transaction to a live validator with
+/// the RPC client, and finds both by their transaction IDs (#763).
+#[test]
+fn test_rpc_client_transaction_ids() {
+    use {
+        solana_message::{VersionedMessage, v1},
+        solana_rpc_client_api::config::RpcTransactionConfig,
+        solana_transaction::{
+            txid,
+            versioned::{TransactionVersion, VersionedTransaction},
+        },
+        solana_transaction_status::UiTransactionEncoding,
+        solana_typed_signature::TypedSigner,
+    };
+
+    agave_logger::setup();
+
+    let alice = Keypair::new();
+    let test_validator = solana_test_validator::TestValidatorGenesis::default_for_tests()
+        .rpc_config(solana_rpc::rpc::JsonRpcConfig {
+            enable_rpc_transaction_history: true,
+            ..solana_rpc::rpc::JsonRpcConfig::default_for_test()
+        })
+        .start_with_mint_address(alice.pubkey(), SocketAddrSpace::Unspecified)
+        .unwrap();
+    let rpc_client =
+        RpcClient::new_with_commitment(test_validator.rpc_url(), CommitmentConfig::confirmed());
+    let lamports = Rent::default().minimum_balance(0);
+
+    let new_v2_transaction = || {
+        let message = v1::Message::try_compile_with_config(
+            &alice.pubkey(),
+            &[solana_system_interface::instruction::transfer(
+                &alice.pubkey(),
+                &solana_pubkey::new_rand(),
+                lamports,
+            )],
+            rpc_client.get_latest_blockhash().unwrap(),
+            v1::TransactionConfig {
+                compute_unit_limit: Some(200_000),
+                loaded_accounts_data_size_limit: Some(64 * 1024 * 1024),
+                ..v1::TransactionConfig::empty()
+            },
+        )
+        .unwrap();
+        let signers: [&dyn TypedSigner; 1] = [&alice];
+        VersionedTransaction::try_new_typed(VersionedMessage::V2(message), &signers).unwrap()
+    };
+
+    // A v2 transaction is sent, confirmed and found by its transaction ID.
+    let v2_transaction = new_v2_transaction();
+    let v2_key = txid::index_key(&v2_transaction.txid());
+    assert_eq!(
+        rpc_client
+            .send_and_confirm_transaction(&v2_transaction)
+            .unwrap(),
+        v2_key
+    );
+    let status = rpc_client
+        .get_signature_statuses_with_history(&[v2_key])
+        .unwrap()
+        .value
+        .pop()
+        .unwrap()
+        .unwrap();
+    assert_eq!(status.err, None);
+    let fetched = rpc_client
+        .get_transaction_with_config(
+            &v2_key,
+            RpcTransactionConfig {
+                encoding: Some(UiTransactionEncoding::Base64),
+                commitment: Some(CommitmentConfig::confirmed()),
+                max_supported_transaction_version: Some(2),
+                min_context_slot: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(fetched.slot, status.slot);
+    assert_eq!(
+        fetched.transaction.version,
+        Some(TransactionVersion::Number(2))
+    );
+    assert_eq!(
+        fetched.transaction.transaction.decode().unwrap().txid(),
+        v2_transaction.txid()
+    );
+
+    // A legacy transaction is sent by signature and also found by its
+    // transaction ID.
+    let legacy_transaction = system_transaction::transfer(
+        &alice,
+        &solana_pubkey::new_rand(),
+        lamports,
+        rpc_client.get_latest_blockhash().unwrap(),
+    );
+    let legacy_signature = rpc_client
+        .send_and_confirm_transaction(&legacy_transaction)
+        .unwrap();
+    assert_eq!(legacy_signature, legacy_transaction.signatures[0]);
+    let legacy_key = txid::index_key(&VersionedTransaction::from(legacy_transaction).txid());
+    let statuses = rpc_client
+        .get_signature_statuses_with_history(&[legacy_signature, legacy_key])
+        .unwrap()
+        .value;
+    assert_eq!(statuses[0].as_ref().unwrap().slot, statuses[1].as_ref().unwrap().slot);
+    let fetched = rpc_client
+        .get_transaction_with_config(
+            &legacy_key,
+            RpcTransactionConfig {
+                encoding: Some(UiTransactionEncoding::Base64),
+                commitment: Some(CommitmentConfig::confirmed()),
+                max_supported_transaction_version: Some(2),
+                min_context_slot: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        fetched.transaction.transaction.decode().unwrap().index_key(),
+        Some(legacy_signature)
+    );
+
+    // A subscription by transaction ID is notified when the transaction is
+    // processed. A single validator sends no received notifications for its
+    // own blocks; the local cluster tests cover them.
+    let v2_transaction = new_v2_transaction();
+    let v2_key = txid::index_key(&v2_transaction.txid());
+    let rt = Runtime::new().unwrap();
+    let pubsub_client = rt
+        .block_on(PubsubClient::new(&test_validator.rpc_pubsub_url()))
+        .unwrap();
+    let (mut notifications, unsubscribe) = rt
+        .block_on(pubsub_client.signature_subscribe(
+            &v2_key,
+            Some(RpcSignatureSubscribeConfig {
+                commitment: Some(CommitmentConfig::confirmed()),
+                enable_received_notification: None,
+            }),
+        ))
+        .unwrap();
+    rpc_client.send_transaction(&v2_transaction).unwrap();
+    let mut next = || {
+        rt.block_on(async {
+            tokio::time::timeout(Duration::from_secs(30), notifications.next()).await
+        })
+        .unwrap()
+        .unwrap()
+        .value
+    };
+    let RpcSignatureResult::ProcessedSignature(result) = next() else {
+        panic!("expected a processed notification");
+    };
+    assert_eq!(result.err, None);
+    rt.block_on(unsubscribe());
+}
