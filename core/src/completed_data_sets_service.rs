@@ -24,7 +24,7 @@ use {
     solana_runtime::bank_forks::BankForks,
     solana_signature::Signature,
     solana_svm_transaction::message_address_table_lookup::SVMMessageAddressTableLookup,
-    solana_transaction::versioned::VersionedTransaction,
+    solana_transaction::{txid, versioned::VersionedTransaction},
     std::{
         sync::{
             Arc, RwLock,
@@ -279,12 +279,15 @@ impl CompletedDataSetsService {
     fn get_transaction_signatures(entries: Vec<Entry>) -> Vec<Signature> {
         entries
             .into_iter()
-            .flat_map(|e| {
-                e.transactions.into_iter().filter_map(|t| {
-                    t.signatures
-                        .first()
-                        .and_then(|signature| signature.as_ed25519().copied())
-                })
+            .flat_map(|e| e.transactions)
+            .filter(|t| !t.signatures.is_empty())
+            .flat_map(|t| {
+                // A v2 transaction is subscribed to by its transaction ID. Any
+                // other transaction can be subscribed to by its first signature
+                // or its transaction ID (#763).
+                let txid_key = txid::index_key(&t.txid());
+                let index_key = t.index_key().filter(|key| *key != txid_key);
+                index_key.into_iter().chain(std::iter::once(txid_key))
             })
             .collect::<Vec<Signature>>()
     }
@@ -421,14 +424,45 @@ pub mod test {
             Transaction::new_signed_with_payer(&[], Some(&kp.pubkey()), &[&kp], Hash::default());
         let entries = vec![Entry::new(&Hash::default(), 1, vec![tx.clone()])];
         let signatures = CompletedDataSetsService::get_transaction_signatures(entries);
-        assert_eq!(signatures.len(), 1);
+        // The first signature, then the transaction ID (#763).
+        let tx_keys = vec![
+            tx.signatures[0],
+            solana_transaction::txid::index_key(&VersionedTransaction::from(tx.clone()).txid()),
+        ];
+        assert_eq!(signatures, tx_keys);
 
         let entries = vec![
             Entry::new(&Hash::default(), 1, vec![tx.clone(), tx.clone()]),
             Entry::new(&Hash::default(), 1, vec![tx]),
         ];
         let signatures = CompletedDataSetsService::get_transaction_signatures(entries);
-        assert_eq!(signatures.len(), 3);
+        assert_eq!(signatures, tx_keys.repeat(3));
+    }
+
+    #[test]
+    fn test_v2_transaction_signatures() {
+        let kp = Keypair::new();
+        let message = solana_message::v1::Message::try_compile_with_config(
+            &kp.pubkey(),
+            &[],
+            Hash::default(),
+            solana_message::v1::TransactionConfig::empty(),
+        )
+        .unwrap();
+        let signers: [&dyn solana_typed_signature::TypedSigner; 1] = [&kp];
+        let tx =
+            VersionedTransaction::try_new_typed(VersionedMessage::V2(message), &signers).unwrap();
+        let entries = vec![Entry {
+            num_hashes: 1,
+            hash: Hash::default(),
+            transactions: vec![tx.clone()],
+        }];
+        // Only the transaction ID: a v2 transaction has no signature key.
+        let signatures = CompletedDataSetsService::get_transaction_signatures(entries);
+        assert_eq!(
+            signatures,
+            vec![solana_transaction::txid::index_key(&tx.txid())]
+        );
     }
 
     #[test]

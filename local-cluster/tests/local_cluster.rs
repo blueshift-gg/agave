@@ -150,6 +150,18 @@ fn test_local_cluster_signature_subscribe() {
         }),
     )
     .unwrap();
+    // The same transaction, subscribed to by its transaction ID (#763).
+    let (mut txid_subscribe_client, txid_receiver) = PubsubClient::signature_subscribe(
+        format!("ws://{}", non_bootstrap_info.rpc_pubsub().unwrap()),
+        &solana_transaction::txid::index_key(
+            &solana_transaction::versioned::VersionedTransaction::from(transaction.clone()).txid(),
+        ),
+        Some(RpcSignatureSubscribeConfig {
+            commitment: Some(CommitmentConfig::processed()),
+            enable_received_notification: Some(true),
+        }),
+    )
+    .unwrap();
 
     let tpu_sender = cluster_tests::TpuSender::new();
     let leader_pubkey = rpc_client
@@ -200,11 +212,19 @@ fn test_local_cluster_signature_subscribe() {
         sleep(Duration::from_millis(100));
     }
 
+    let txid_got_received_notification = txid_receiver
+        .recv_timeout(Duration::from_secs(30))
+        .is_ok_and(|response| {
+            matches!(response.value, RpcSignatureResult::ReceivedSignature(_))
+        });
+
     // If we don't drop the cluster, the blocking web socket service
     // won't return, and the `sig_subscribe_client` won't shut down
     drop(cluster);
     sig_subscribe_client.shutdown().unwrap();
+    txid_subscribe_client.shutdown().unwrap();
     assert!(got_received_notification);
+    assert!(txid_got_received_notification);
 }
 /// Exercises TPU forwarding by sending transactions to a validator that never leads.
 /// Other spend tests assume direct leader delivery; this one proves the forwarding path itself.
