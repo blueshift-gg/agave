@@ -15,7 +15,10 @@ use {
     solana_signature::Signature,
     solana_storage_proto::convert::{entries, generated, tx_by_addr},
     solana_time_utils::AtomicInterval,
-    solana_transaction::versioned::VersionedTransaction,
+    solana_transaction::{
+        txid,
+        versioned::{TransactionVersion, VersionedTransaction},
+    },
     solana_transaction_error::TransactionError,
     solana_transaction_status::{
         ConfirmedBlock, ConfirmedTransactionStatusWithSignature,
@@ -131,6 +134,15 @@ fn slot_to_block_markers_key(slot: Slot) -> String {
 
 fn slot_to_tx_by_addr_key(slot: Slot) -> String {
     slot_to_key(!slot)
+}
+
+/// Returns whether a transaction is indexed in the tx table under `key`: its
+/// signature, or for a v2 transaction its transaction ID's index key. A
+/// non-v2 transaction can also be indexed under its transaction ID's index
+/// key (#763).
+fn is_indexed_by(tx_with_meta: &TransactionWithStatusMeta, key: &str) -> bool {
+    tx_with_meta.transaction_signature().to_string() == key
+        || txid::index_key(&tx_with_meta.get_transaction().txid()).to_string() == key
 }
 
 // Reverse of `slot_to_key`
@@ -387,7 +399,7 @@ impl From<Reward> for StoredConfirmedBlockReward {
         test_roundtrip = "eq_and_wire"
     )
 )]
-#[derive(SchemaRead, SchemaWrite, PartialEq, Eq, Debug)]
+#[derive(SchemaRead, SchemaWrite, Clone, PartialEq, Eq, Debug)]
 struct TransactionInfo {
     slot: Slot, // The slot that contains the block with this transaction in it
     index: u32, // Where the transaction is located in the block
@@ -842,7 +854,7 @@ impl LedgerStorage {
                         .transactions
                         .get(index as usize)
                         .and_then(|tx_with_meta| {
-                            if tx_with_meta.transaction_signature().to_string() != *signature {
+                            if !is_indexed_by(tx_with_meta, &signature) {
                                 warn!(
                                     "Transaction info or confirmed block for {signature} is \
                                      corrupt"
@@ -889,7 +901,7 @@ impl LedgerStorage {
                 Ok(None)
             }
             Some(tx_with_meta) => {
-                if tx_with_meta.transaction_signature() != *signature {
+                if !is_indexed_by(&tx_with_meta, &signature.to_string()) {
                     warn!("Transaction info or confirmed block for {signature} is corrupt");
                     Ok(None)
                 } else {
@@ -1108,6 +1120,9 @@ impl LedgerStorage {
         .await
     }
 
+    /// Upload a new confirmed block and its components. Each non-v2
+    /// transaction can also be found by the index key of its transaction ID,
+    /// as v2 transactions are (#763).
     pub async fn upload_confirmed_block_with_split_components(
         &self,
         slot: Slot,
@@ -1155,15 +1170,19 @@ impl LedgerStorage {
                 }
             }
 
-            tx_cells.push((
-                signature.to_string(),
-                TransactionInfo {
-                    slot,
-                    index,
-                    err,
-                    memo,
-                },
-            ));
+            let transaction_info = TransactionInfo {
+                slot,
+                index,
+                err,
+                memo,
+            };
+            if transaction.version() != TransactionVersion::Number(2) {
+                tx_cells.push((
+                    txid::index_key(&transaction.txid()).to_string(),
+                    transaction_info.clone(),
+                ));
+            }
+            tx_cells.push((signature.to_string(), transaction_info));
         }
 
         let tx_by_addr_cells: Vec<_> = by_addr
@@ -1457,6 +1476,28 @@ mod test {
         solana_entry::block_component::{BlockFooterV1, BlockHeaderV1},
         solana_hash::Hash,
     };
+
+    #[test]
+    fn test_is_indexed_by() {
+        let transaction = VersionedTransaction::from(solana_system_transaction::transfer(
+            &solana_keypair::Keypair::new(),
+            &Pubkey::new_unique(),
+            1,
+            Hash::new_unique(),
+        ));
+        let signature = transaction.index_key().unwrap().to_string();
+        let txid_key = txid::index_key(&transaction.txid()).to_string();
+        let tx_with_meta = TransactionWithStatusMeta::Complete(VersionedTransactionWithStatusMeta {
+            transaction,
+            meta: TransactionStatusMeta::default(),
+        });
+        assert!(is_indexed_by(&tx_with_meta, &signature));
+        assert!(is_indexed_by(&tx_with_meta, &txid_key));
+        assert!(!is_indexed_by(
+            &tx_with_meta,
+            &txid::index_key(&Hash::new_unique()).to_string()
+        ));
+    }
 
     #[test]
     fn test_block_marker_serialization() {

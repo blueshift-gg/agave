@@ -1698,6 +1698,29 @@ impl JsonRpcRequestProcessor {
             .unwrap_or(key))
     }
 
+    /// Like [`Self::resolve_index_key`], but also resolves a transaction that
+    /// is older than the local ledger from Bigtable.
+    async fn resolve_index_key_with_bigtable(&self, key: Signature) -> Result<Signature> {
+        let signature = self.resolve_index_key(key)?;
+        if signature != key {
+            return Ok(signature);
+        }
+        let Some(bigtable_ledger_storage) = &self.bigtable_ledger_storage else {
+            return Ok(key);
+        };
+        if from_index_key(&key).is_none() {
+            return Ok(key);
+        }
+        Ok(bigtable_ledger_storage
+            .get_confirmed_transaction(&key)
+            .await
+            .ok()
+            .flatten()
+            .map_or(key, |transaction| {
+                transaction.tx_with_meta.transaction_signature()
+            }))
+    }
+
     fn get_transaction_status(
         &self,
         signature: Signature,
@@ -1856,8 +1879,14 @@ impl JsonRpcRequestProcessor {
     ) -> Result<Vec<RpcConfirmedTransactionStatusWithSignature>> {
         self.check_if_transaction_history_enabled()?;
         // `before` and `until` may be transaction IDs (#763).
-        let before = before.map(|key| self.resolve_index_key(key)).transpose()?;
-        let until = until.map(|key| self.resolve_index_key(key)).transpose()?;
+        let before = match before {
+            Some(key) => Some(self.resolve_index_key_with_bigtable(key).await?),
+            None => None,
+        };
+        let until = match until {
+            Some(key) => Some(self.resolve_index_key_with_bigtable(key).await?),
+            None => None,
+        };
 
         let commitment = config.commitment.unwrap_or_default();
         check_is_at_least_confirmed(commitment)?;
