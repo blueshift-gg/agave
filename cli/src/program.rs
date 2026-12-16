@@ -2669,7 +2669,8 @@ pub fn calculate_max_chunk_size(baseline_msg: VersionedMessage) -> usize {
         signatures: vec![
             Signature::default();
             baseline_msg.header().num_required_signatures as usize
-        ],
+        ]
+        .into(),
         message: baseline_msg,
     })
     .unwrap() as usize;
@@ -3538,7 +3539,8 @@ mod tests {
                 signatures: vec![
                     Signature::default();
                     message.header().num_required_signatures as usize
-                ],
+                ]
+                .into(),
                 message: message.clone(),
             };
             assert!(

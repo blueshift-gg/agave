@@ -3737,7 +3737,7 @@ impl Bank {
                     // status can be queried by transaction signature over RPC.
                     status_cache.insert(
                         tx.recent_blockhash(),
-                        tx.signature(),
+                        tx.signature().signature(),
                         self.slot(),
                         processed_tx.status(),
                     );
@@ -4383,7 +4383,12 @@ impl Bank {
         if store {
             Some((
                 TransactionLogInfo {
-                    signature: *transaction.signature(),
+                    // v2 transactions (SIMD-0759), whose first signature may
+                    // not be Ed25519, are not enabled.
+                    signature: *transaction
+                        .signature()
+                        .as_ed25519()
+                        .expect("transaction must have an Ed25519 first signature"),
                     result: execution_details.status.clone(),
                     log_messages: log_messages.clone(),
                 },
@@ -5618,7 +5623,11 @@ impl Bank {
         view: &SanitizedTransactionView<D>,
     ) -> std::result::Result<(Option<LoadedAddresses>, Slot), AddressLoaderError> {
         match view.version() {
-            TransactionVersion::Legacy | TransactionVersion::V1 => Ok((None, u64::MAX)),
+            // The v2 message layout is the v1 layout (SIMD-0759), which has no
+            // address table lookups.
+            TransactionVersion::Legacy | TransactionVersion::V1 | TransactionVersion::V2 => {
+                Ok((None, u64::MAX))
+            }
             TransactionVersion::V0 => self
                 .load_addresses_from_ref(view.address_table_lookup_iter())
                 .map(|(loaded_addresses, deactivation_slot)| {

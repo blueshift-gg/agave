@@ -87,7 +87,7 @@ pub fn execute_txn_proto(context: &ProtoTxnContext) -> ProtoTxnResult {
     let mut transaction = versioned_transaction_from_proto(tx);
     if transaction.signatures.is_empty() {
         // Default: a single empty signature (keeps simple cases valid).
-        transaction.signatures.push(Signature::default());
+        transaction.signatures.push_ed25519(&Signature::default());
     }
 
     // Slot and parent slot come from the clock sysvar.
@@ -508,7 +508,9 @@ mod tests {
                     })
                     .collect(),
             ),
-            VersionedMessage::V1(_) => panic!("v1 messages have no fixture representation"),
+            VersionedMessage::V1(_) | VersionedMessage::V2(_) => {
+                panic!("v1 and v2 messages have no fixture representation")
+            }
         };
 
         ProtoSanitizedTransaction {
@@ -548,7 +550,7 @@ mod tests {
             signatures: transaction
                 .signatures
                 .iter()
-                .map(|signature| signature.as_ref().to_vec())
+                .map(|signature| signature.signature().to_vec())
                 .collect(),
         }
     }
@@ -785,7 +787,7 @@ mod tests {
             }],
         });
         let transaction = VersionedTransaction {
-            signatures: vec![Signature::default()],
+            signatures: vec![Signature::default()].into(),
             message,
         };
 
@@ -832,7 +834,7 @@ mod tests {
             address_table_lookups: vec![],
         });
         let transaction = VersionedTransaction {
-            signatures: vec![Signature::default(), Signature::default()],
+            signatures: vec![Signature::default(), Signature::default()].into(),
             message,
         };
 
@@ -903,7 +905,7 @@ mod tests {
             }],
         });
         let transaction = VersionedTransaction {
-            signatures: vec![Signature::default(), Signature::default()],
+            signatures: vec![Signature::default(), Signature::default()].into(),
             message,
         };
 

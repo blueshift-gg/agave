@@ -258,5 +258,10 @@ strip = true
 workspace = true
 
 [patch.crates-io]
+agave-transaction-view = { git = "https://github.com/blueshift-gg/agave-sdk", rev = "2f4398176431d07fdf06a28314214d47fbbc8df4" }
 librocksdb-sys = { git = "https://github.com/anza-xyz/rust-rocksdb", rev = "4dba80dfe9434e595a971f5b2985ff9ba4fb31e7" }
 rocksdb = { git = "https://github.com/anza-xyz/rust-rocksdb", rev = "4dba80dfe9434e595a971f5b2985ff9ba4fb31e7" }
+solana-message = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "c9ca8a618f325a89ac49b70228d1d3b042f53732" }
+solana-svm-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "c9ca8a618f325a89ac49b70228d1d3b042f53732" }
+solana-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "c9ca8a618f325a89ac49b70228d1d3b042f53732" }
+solana-typed-signature = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "c9ca8a618f325a89ac49b70228d1d3b042f53732" }

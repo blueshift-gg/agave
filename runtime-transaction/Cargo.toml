@@ -43,6 +43,7 @@ solana-svm-transaction = { workspace = true }
 solana-transaction = { workspace = true, features = ["wincode"] }
 solana-transaction-context = { workspace = true }
 solana-transaction-error = { workspace = true }
+solana-typed-signature = { workspace = true }
 wincode = { workspace = true }
 
 [dev-dependencies]

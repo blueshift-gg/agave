@@ -204,7 +204,11 @@ fn load_addresses_for_view<D: AsRef<[u8]>>(
     bank: &Bank,
 ) -> Result<(Option<LoadedAddresses>, Slot), PacketHandlingError> {
     match view.version() {
-        TransactionVersion::Legacy | TransactionVersion::V1 => Ok((None, u64::MAX)),
+        // The v2 message layout is the v1 layout (SIMD-0759), which has no
+        // address table lookups.
+        TransactionVersion::Legacy | TransactionVersion::V1 | TransactionVersion::V2 => {
+            Ok((None, u64::MAX))
+        }
         TransactionVersion::V0 => bank
             .load_addresses_from_ref(view.address_table_lookup_iter())
             .map(|(loaded_addresses, deactivation_slot)| {

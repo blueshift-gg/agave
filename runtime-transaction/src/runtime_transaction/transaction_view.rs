@@ -153,26 +153,34 @@ fn to_versioned_transaction<D: AsRef<[u8]>>(
                 })
                 .collect(),
         }),
-        TransactionVersion::V1 => {
-            let config_view = view.transaction_config().expect("V1 must have config_view");
+        TransactionVersion::V1 | TransactionVersion::V2 => {
+            let config_view = view
+                .transaction_config()
+                .expect("V1 and V2 must have config_view");
             let config = solana_message::v1::TransactionConfig {
                 priority_fee: config_view.priority_fee_lamports(),
                 compute_unit_limit: config_view.compute_unit_limit(),
                 loaded_accounts_data_size_limit: config_view.loaded_accounts_data_size_limit(),
                 heap_size: config_view.requested_heap_size(),
             };
-            VersionedMessage::V1(solana_message::v1::Message {
+            let message = solana_message::v1::Message {
                 header,
                 config,
                 lifetime_specifier: recent_blockhash,
                 account_keys: static_account_keys,
                 instructions,
-            })
+            };
+            // The v2 message layout is the v1 layout (SIMD-0759).
+            if matches!(view.version(), TransactionVersion::V2) {
+                VersionedMessage::V2(message)
+            } else {
+                VersionedMessage::V1(message)
+            }
         }
     };
 
     VersionedTransaction {
-        signatures: view.signatures().to_vec(),
+        signatures: view.signatures().collect(),
         message,
     }
 }
@@ -264,19 +272,18 @@ impl<D: AsRef<[u8]>> TransactionWithMeta for RuntimeTransaction<ResolvedTransact
                 message: Cow::Owned(message),
                 is_writable_account_cache,
             }),
+            VersionedMessage::V2(message) => SanitizedMessage::V2(v1::CachedMessage {
+                message: Cow::Owned(message),
+                is_writable_account_cache,
+            }),
         };
 
         // SAFETY:
         // - Simple conversion between different formats
         // - `ResolvedTransactionView` has undergone sanitization checks
         Cow::Owned(
-            SanitizedTransaction::try_new_from_fields(
-                message,
-                *self.message_hash(),
-                false,
-                signatures,
-            )
-            .expect("transaction view is sanitized"),
+            SanitizedTransaction::try_new_from_fields(message, *self.message_hash(), signatures)
+                .expect("transaction view is sanitized"),
         )
     }
 }
@@ -370,7 +377,7 @@ mod tests {
         let payer = Pubkey::new_unique();
         let to = Pubkey::new_unique();
         let original_transaction = VersionedTransaction {
-            signatures: vec![Signature::default()], // 1 signature to be valid.
+            signatures: vec![Signature::default()].into(), // 1 signature to be valid.
             message: VersionedMessage::V0(
                 v0::Message::try_compile(
                     &payer,
@@ -435,7 +442,6 @@ mod tests {
         let sanitized_transaction = SanitizedTransaction::try_create(
             original_transaction,
             MessageHash::Compute,
-            None,
             SimpleAddressLoader::Disabled,
             &reserved_key_set,
         )
@@ -446,7 +452,7 @@ mod tests {
         let payer = Pubkey::new_unique();
         let to = Pubkey::new_unique();
         let original_transaction = VersionedTransaction {
-            signatures: vec![Signature::default()], // 1 signature to be valid.
+            signatures: vec![Signature::default()].into(), // 1 signature to be valid.
             message: VersionedMessage::V0(
                 v0::Message::try_compile(
                     &payer,
@@ -467,7 +473,6 @@ mod tests {
         let sanitized_transaction = SanitizedTransaction::try_create(
             original_transaction,
             MessageHash::Compute,
-            None,
             SimpleAddressLoader::Enabled(loaded_addresses.clone()),
             &reserved_key_set,
         )

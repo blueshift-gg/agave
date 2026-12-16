@@ -457,8 +457,7 @@ dependencies = [
 [[package]]
 name = "agave-transaction-view"
 version = "10.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22fa8b40a3761cd849cfe800c59f6413cbb22dcaf506bf3495f6f67acd3a125f"
+source = "git+https://github.com/blueshift-gg/agave-sdk?rev=2f4398176431d07fdf06a28314214d47fbbc8df4#2f4398176431d07fdf06a28314214d47fbbc8df4"
 dependencies = [
  "solana-hash",
  "solana-message",
@@ -469,6 +468,7 @@ dependencies = [
  "solana-signature",
  "solana-svm-transaction",
  "solana-transaction",
+ "solana-typed-signature",
 ]
 
 [[package]]
@@ -585,7 +585,7 @@ dependencies = [
  "solana-clock",
  "solana-epoch-schedule",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-gossip",
  "solana-hash",
  "solana-keypair",
@@ -634,7 +634,7 @@ dependencies = [
  "solana-clock",
  "solana-epoch-schedule",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-hash",
  "solana-pubkey 4.4.0",
  "solana-short-vec",
@@ -2965,6 +2965,17 @@ name = "find-msvc-tools"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
+
+[[package]]
+name = "fips204"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b675bfcea7ac5503b568793bca3738d270e360390be5627b3798e1b31ce17a9"
+dependencies = [
+ "rand_core 0.6.4",
+ "sha3",
+ "zeroize",
+]
 
 [[package]]
 name = "five8"
@@ -6690,12 +6701,13 @@ checksum = "5f179d4e11094a893b82fff208f74d448a7512f99f5a0acbd5c679b705f83ed9"
 
 [[package]]
 name = "sha3"
-version = "0.10.8"
+version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75872d278a8f37ef87fa0ddbda7802605cb18344497949862c0d4dcb291eba60"
+checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
 dependencies = [
  "digest 0.10.7",
  "keccak 0.1.6",
+ "zeroize",
 ]
 
 [[package]]
@@ -6976,7 +6988,7 @@ dependencies = [
  "solana-account-info",
  "solana-clock",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-instruction-error 3.1.0",
  "solana-pubkey 4.4.0",
  "wincode",
@@ -7104,7 +7116,7 @@ dependencies = [
  "solana-epoch-schedule",
  "solana-fee-calculator",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-hash",
  "solana-instruction 4.0.0",
  "solana-keypair",
@@ -7170,7 +7182,7 @@ dependencies = [
  "solana-define-syscall 5.4.0",
  "solana-ed25519 0.3.0",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-nullable",
  "solana-program-error",
  "solana-sanitize",
@@ -7235,7 +7247,7 @@ dependencies = [
  "rayon",
  "solana-bloom",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-hash",
  "solana-sanitize",
  "solana-sha256-hasher",
@@ -7614,6 +7626,7 @@ dependencies = [
  "solana-transaction",
  "solana-transaction-context",
  "solana-transaction-status-client-types",
+ "solana-typed-signature",
  "solana-vote-interface",
  "solana-vote-program",
  "spl-memo-interface",
@@ -7927,7 +7940,7 @@ dependencies = [
  "solana-fee-calculator",
  "solana-fee-structure",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-genesis-config",
  "solana-genesis-utils",
  "solana-geyser-plugin-manager",
@@ -8194,6 +8207,7 @@ dependencies = [
  "solana-system-transaction",
  "solana-transaction",
  "solana-transaction-error",
+ "solana-typed-signature",
  "test-case",
  "thiserror 2.0.21",
  "wincode",
@@ -8245,7 +8259,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-get-sysvar",
  "solana-program-error",
  "solana-sdk-ids",
@@ -8360,7 +8374,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "wincode",
 ]
 
@@ -8388,9 +8402,9 @@ dependencies = [
 
 [[package]]
 name = "solana-frozen-abi"
-version = "3.9.1"
+version = "3.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14408f7b17b6012a21075ffcada1dbc226078214a2566dc49e47f6c19a3bc7b3"
+checksum = "72bbbb2baba7e2fbea9b72a9fa1bd103fe302d22c1eb04e2bcf4fa4ff21dc935"
 dependencies = [
  "bincode",
  "boxcar",
@@ -8408,7 +8422,7 @@ dependencies = [
  "serde_derive",
  "serde_with",
  "sha2 0.10.9",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 4.0.0",
  "thiserror 2.0.21",
  "wincode",
 ]
@@ -8418,6 +8432,17 @@ name = "solana-frozen-abi-macro"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e1b9977653cc6841a1a1192dc1e864226248a43dce611cb8186634b37eb65df7"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
+]
+
+[[package]]
+name = "solana-frozen-abi-macro"
+version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b3448b52074d1113bce365a6d1c98dc52bdf948e1d427236eadee7e93dc5faad"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8597,7 +8622,7 @@ dependencies = [
  "solana-clock",
  "solana-ed25519 0.3.0",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-gossip",
  "solana-hash",
  "solana-keypair",
@@ -8650,7 +8675,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "wincode",
 ]
 
@@ -8669,7 +8694,7 @@ dependencies = [
  "serde_derive",
  "solana-atomic-u64",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-sanitize",
  "wincode",
 ]
@@ -8689,7 +8714,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "wincode",
 ]
 
@@ -8737,7 +8762,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-program-error",
  "wincode",
 ]
@@ -8941,7 +8966,7 @@ dependencies = [
  "solana-entry",
  "solana-epoch-schedule",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-genesis-config",
  "solana-genesis-utils",
  "solana-hash",
@@ -9123,15 +9148,14 @@ dependencies = [
 [[package]]
 name = "solana-message"
 version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e850dc12128011de32eaee7628faf59d94d6366ffa25a986714d8449eed65ac5"
+source = "git+https://github.com/blueshift-gg/solana-sdk?rev=c9ca8a618f325a89ac49b70228d1d3b042f53732#c9ca8a618f325a89ac49b70228d1d3b042f53732"
 dependencies = [
  "blake3",
  "serde",
  "serde_derive",
  "solana-address 2.9.1",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 4.0.0",
  "solana-hash",
  "solana-instruction 4.0.0",
  "solana-sanitize",
@@ -9191,7 +9215,7 @@ dependencies = [
  "shuttle",
  "socket2 0.6.5",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-net-utils",
  "solana-svm-type-overrides",
  "thiserror 2.0.21",
@@ -9253,7 +9277,7 @@ dependencies = [
  "borsh",
  "bytemuck",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "wincode",
 ]
 
@@ -9306,7 +9330,7 @@ dependencies = [
  "rayon",
  "serde",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-hash",
  "solana-keypair",
  "solana-message",
@@ -9321,6 +9345,7 @@ dependencies = [
  "solana-system-transaction",
  "solana-time-utils",
  "solana-transaction",
+ "solana-typed-signature",
  "solana-vote-program",
  "test-case",
  "tikv-jemallocator",
@@ -9696,7 +9721,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-get-sysvar",
  "solana-sdk-ids",
  "solana-sdk-macro",
@@ -10055,7 +10080,7 @@ dependencies = [
  "solana-fee-calculator",
  "solana-fee-structure",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-genesis-config",
  "solana-hard-forks",
  "solana-hash",
@@ -10154,6 +10179,7 @@ dependencies = [
  "solana-transaction",
  "solana-transaction-context",
  "solana-transaction-error",
+ "solana-typed-signature",
  "test-case",
  "wincode",
 ]
@@ -10391,6 +10417,8 @@ version = "3.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ea8b3e375e6191ceafca9ca916c395d445caa9c42f13d83d8ee0419944896b0"
 dependencies = [
+ "bytemuck",
+ "bytemuck_derive",
  "five8",
  "rand 0.9.4",
  "serde",
@@ -10398,7 +10426,7 @@ dependencies = [
  "serde_derive",
  "solana-ed25519 0.2.4",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-sanitize",
  "wincode",
 ]
@@ -10518,7 +10546,7 @@ dependencies = [
  "serde_derive",
  "solana-clock",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-get-sysvar",
  "solana-sdk-ids",
  "solana-sysvar-id",
@@ -10538,7 +10566,7 @@ dependencies = [
  "solana-clock",
  "solana-cpi",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-instruction 4.0.0",
  "solana-instruction-error 3.1.0",
  "solana-program-error",
@@ -10568,7 +10596,7 @@ dependencies = [
  "solana-clock",
  "solana-entry",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-hash",
  "solana-keypair",
  "solana-message",
@@ -10778,15 +10806,14 @@ dependencies = [
 [[package]]
 name = "solana-svm-transaction"
 version = "8.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd7d666492c0930df25d2def2be8e84a5fcd7a65b5ec36f4247f6add6b71ef8b"
+source = "git+https://github.com/blueshift-gg/solana-sdk?rev=c9ca8a618f325a89ac49b70228d1d3b042f53732#c9ca8a618f325a89ac49b70228d1d3b042f53732"
 dependencies = [
  "solana-hash",
  "solana-message",
  "solana-pubkey 4.4.0",
  "solana-sdk-ids",
- "solana-signature",
  "solana-transaction",
+ "solana-typed-signature",
 ]
 
 [[package]]
@@ -11154,14 +11181,13 @@ dependencies = [
 [[package]]
 name = "solana-transaction"
 version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "374eb9cc515ba9928405a6e409dc3c7b2d88030f2ed1bd3226bc9b86b9357369"
+source = "git+https://github.com/blueshift-gg/solana-sdk?rev=c9ca8a618f325a89ac49b70228d1d3b042f53732#c9ca8a618f325a89ac49b70228d1d3b042f53732"
 dependencies = [
  "serde",
  "serde_derive",
  "solana-address 2.9.1",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 4.0.0",
  "solana-hash",
  "solana-instruction 4.0.0",
  "solana-instruction-error 3.1.0",
@@ -11172,6 +11198,7 @@ dependencies = [
  "solana-signature",
  "solana-signer",
  "solana-transaction-error",
+ "solana-typed-signature",
  "wincode",
 ]
 
@@ -11208,7 +11235,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-instruction-error 3.1.0",
  "solana-sanitize",
  "wincode",
@@ -11340,6 +11367,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "solana-typed-signature"
+version = "0.1.0"
+source = "git+https://github.com/blueshift-gg/solana-sdk?rev=c9ca8a618f325a89ac49b70228d1d3b042f53732#c9ca8a618f325a89ac49b70228d1d3b042f53732"
+dependencies = [
+ "bs58",
+ "bytemuck",
+ "fips204",
+ "solana-address 2.9.1",
+ "solana-frozen-abi",
+ "solana-frozen-abi-macro 4.0.0",
+ "solana-sdk-ids",
+ "solana-sha256-hasher",
+ "solana-signature",
+ "solana-signer",
+]
+
+[[package]]
 name = "solana-unified-scheduler-logic"
 version = "5.0.0-alpha.2"
 dependencies = [
@@ -11408,7 +11452,7 @@ dependencies = [
  "rand 0.9.4",
  "semver 1.0.28",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-sanitize",
  "solana-version",
  "solana-wincode-varint",
@@ -11429,7 +11473,7 @@ dependencies = [
  "solana-bls-signatures",
  "solana-clock",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-instruction 4.0.0",
  "solana-instruction-error 3.1.0",
  "solana-keypair",
@@ -11460,7 +11504,7 @@ dependencies = [
  "serde_with",
  "solana-clock",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-instruction 4.0.0",
  "solana-instruction-error 3.1.0",
  "solana-nullable",
@@ -11497,7 +11541,7 @@ dependencies = [
  "solana-epoch-schedule",
  "solana-fee-calculator",
  "solana-frozen-abi",
- "solana-frozen-abi-macro",
+ "solana-frozen-abi-macro 3.7.0",
  "solana-hash",
  "solana-instruction 4.0.0",
  "solana-instruction-error 3.1.0",

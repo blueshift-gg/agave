@@ -513,6 +513,7 @@ solana-tpu-client-next = { path = "tpu-client-next", version = "=5.0.0-alpha.2",
 solana-transaction = "6.0.0"
 solana-transaction-context = { path = "transaction-context", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-transaction-error = "4.1.0"
+solana-typed-signature = { version = "0.1.0", default-features = false }
 solana-transaction-status = { path = "transaction-status", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-transaction-status-client-types = { path = "transaction-status-client-types", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-turbine = { path = "turbine", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
@@ -614,8 +615,13 @@ lto = "fat"
 codegen-units = 1
 
 [patch.crates-io]
+agave-transaction-view = { git = "https://github.com/blueshift-gg/agave-sdk", rev = "2f4398176431d07fdf06a28314214d47fbbc8df4" }
 blstrs = { git = "https://github.com/anza-xyz/blstrs", rev = "a1faffa3420bdaf4102425c43f00cdd815d4f145" }
 # for details, see https://github.com/anza-xyz/crossbeam/commit/5ee1c6ec671d94db14ed9238eb99e59a84555aad
 crossbeam-epoch = { git = "https://github.com/anza-xyz/crossbeam", rev = "5ee1c6ec671d94db14ed9238eb99e59a84555aad" }
 librocksdb-sys = { git = "https://github.com/anza-xyz/rust-rocksdb", rev = "4dba80dfe9434e595a971f5b2985ff9ba4fb31e7" }
 rocksdb = { git = "https://github.com/anza-xyz/rust-rocksdb", rev = "4dba80dfe9434e595a971f5b2985ff9ba4fb31e7" }
+solana-message = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "c9ca8a618f325a89ac49b70228d1d3b042f53732" }
+solana-svm-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "c9ca8a618f325a89ac49b70228d1d3b042f53732" }
+solana-transaction = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "c9ca8a618f325a89ac49b70228d1d3b042f53732" }
+solana-typed-signature = { git = "https://github.com/blueshift-gg/solana-sdk", rev = "c9ca8a618f325a89ac49b70228d1d3b042f53732" }

@@ -1009,7 +1009,7 @@ pub mod tests {
         let payer = Pubkey::new_unique();
         let instructions = [Instruction::new_with_bytes(program_id, &[], vec![])];
         VersionedTransaction {
-            signatures: vec![Signature::default()],
+            signatures: vec![Signature::default()].into(),
             message: VersionedMessage::Legacy(Message::new(&instructions, Some(&payer))),
         }
     }
@@ -1018,7 +1018,7 @@ pub mod tests {
         let payer = Pubkey::new_unique();
         let instructions = [Instruction::new_with_bytes(program_id, &[], vec![])];
         VersionedTransaction {
-            signatures: vec![Signature::default()],
+            signatures: vec![Signature::default()].into(),
             message: VersionedMessage::V0(
                 v0::Message::try_compile(&payer, &instructions, &[], Hash::default()).unwrap(),
             ),
@@ -1062,7 +1062,9 @@ pub mod tests {
                 let instructions = match &mut transaction.message {
                     VersionedMessage::Legacy(message) => &mut message.instructions,
                     VersionedMessage::V0(message) => &mut message.instructions,
-                    VersionedMessage::V1(message) => &mut message.instructions,
+                    VersionedMessage::V1(message) | VersionedMessage::V2(message) => {
+                        &mut message.instructions
+                    }
                 };
                 instructions[0].program_id_index = u8::MAX;
             }

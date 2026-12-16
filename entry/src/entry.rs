@@ -136,7 +136,7 @@ pub struct EntryVerificationData {
     pub num_hashes: u64,
     pub hash: Hash,
     pub num_transactions: usize,
-    pub signatures: Vec<Signature>,
+    pub signatures: Vec<SignatureLeaf>,
 }
 
 impl From<&Entry> for EntryVerificationData {
@@ -148,7 +148,8 @@ impl From<&Entry> for EntryVerificationData {
             signatures: entry
                 .transactions
                 .iter()
-                .flat_map(|tx| tx.signatures.iter().copied())
+                .flat_map(|tx| tx.signatures.iter())
+                .map(|signature| SignatureLeaf::from_slice(signature.signature()))
                 .collect(),
         }
     }
@@ -163,7 +164,8 @@ impl<D: AsRef<[u8]>> From<&EntryView<D>> for EntryVerificationData {
             signatures: entry
                 .transactions
                 .iter()
-                .flat_map(|tx| tx.signatures().iter().copied())
+                .flat_map(|tx| tx.signatures())
+                .map(|signature| SignatureLeaf::from_slice(signature.signature()))
                 .collect(),
         }
     }
@@ -379,12 +381,23 @@ pub fn hash_signatures(signatures: &[impl AsRef<[u8]>]) -> Hash {
     }
 }
 
+/// A leaf of an entry's signature Merkle tree. Each transaction signature
+/// commits to its entry by its signature bytes alone, without its scheme, bump
+/// or public key (SIMD-0759), so an Ed25519 signature is its 64 bytes as before.
+pub type SignatureLeaf = SmallVec<[u8; 64]>;
+
+/// Returns the leaves that commit `transaction` to an entry: the signature
+/// bytes of each of its signatures.
+fn signature_leaves(transaction: &VersionedTransaction) -> impl Iterator<Item = &[u8]> {
+    transaction
+        .signatures
+        .iter()
+        .map(|signature| signature.signature())
+}
+
 pub fn hash_transactions(transactions: &[VersionedTransaction]) -> Hash {
     // a hash of a slice of transactions only needs to hash the signatures
-    let signatures: Vec<_> = transactions
-        .iter()
-        .flat_map(|tx| tx.signatures.iter())
-        .collect();
+    let signatures: Vec<_> = transactions.iter().flat_map(signature_leaves).collect();
     hash_signatures(&signatures)
 }
 
@@ -392,7 +405,7 @@ fn next_hash_with_signatures(
     start_hash: &Hash,
     num_hashes: u64,
     num_transactions: usize,
-    signatures: &[Signature],
+    signatures: &[impl AsRef<[u8]>],
 ) -> Hash {
     if num_hashes == 0 && num_transactions == 0 {
         return *start_hash;
@@ -415,10 +428,7 @@ pub fn next_hash(
     num_hashes: u64,
     transactions: &[VersionedTransaction],
 ) -> Hash {
-    let signatures: Vec<_> = transactions
-        .iter()
-        .flat_map(|tx| tx.signatures.iter().copied())
-        .collect();
+    let signatures: Vec<_> = transactions.iter().flat_map(signature_leaves).collect();
     next_hash_with_signatures(start_hash, num_hashes, transactions.len(), &signatures)
 }
 
@@ -459,7 +469,13 @@ where
             if static_account_keys.len() < num_signers {
                 return Err(TransactionError::SanitizeFailure);
             }
-            let signatures = transaction_view.signatures().iter().copied().collect();
+            // v2 transactions (SIMD-0759) are not enabled.
+            let signatures = transaction_view
+                .ed25519_signatures()
+                .ok_or(TransactionError::SanitizeFailure)?
+                .iter()
+                .copied()
+                .collect();
             let signer_pubkeys = static_account_keys[..num_signers].iter().copied().collect();
             let verified_transaction = verify(transaction_view.clone())?;
             unverified_signatures.signatures.push(TxVerificationData {
@@ -752,6 +768,7 @@ mod tests {
         solana_system_transaction as system_transaction,
         solana_transaction::{sanitized::MessageHash, versioned::VersionedTransaction},
         solana_transaction_error::TransactionResult as Result,
+        solana_typed_signature::{SignatureScheme, TypedSignature, TypedSignatures},
     };
 
     fn entry_view_from_entry(entry: Entry) -> EntryView<Bytes> {
@@ -767,7 +784,7 @@ mod tests {
 
     fn simple_v1_transaction_for_deserialization_tests() -> VersionedTransaction {
         VersionedTransaction {
-            signatures: vec![Signature::default()],
+            signatures: vec![Signature::default()].into(),
             message: VersionedMessage::V1(v1::Message {
                 header: MessageHeader {
                     num_required_signatures: 1,
@@ -940,19 +957,24 @@ mod tests {
         assert!(e0.verify(&zero, &thread_pool).status());
 
         // Clear signature of the first transaction, see that it does not verify
-        let orig_sig = e0[0].transactions[0].signatures[0];
-        e0[0].transactions[0].signatures[0] = Signature::default();
+        let orig_sig = *e0[0].transactions[0]
+            .signatures
+            .first()
+            .unwrap()
+            .as_ed25519()
+            .unwrap();
+        e0[0].transactions[0]
+            .signatures
+            .set(0, (&Signature::default()).into());
         assert!(!e0.verify(&zero, &thread_pool).status());
 
         // restore original signature
-        e0[0].transactions[0].signatures[0] = orig_sig;
+        e0[0].transactions[0].signatures.set(0, (&orig_sig).into());
         assert!(e0.verify(&zero, &thread_pool).status());
 
         // Resize signatures and see verification fails.
         let len = e0[0].transactions[0].signatures.len();
-        e0[0].transactions[0]
-            .signatures
-            .resize(len - 1, Signature::default());
+        e0[0].transactions[0].signatures.truncate(len - 1);
         assert!(!e0.verify(&zero, &thread_pool).status());
 
         // Pass an entry with no transactions
@@ -1303,5 +1325,162 @@ mod tests {
                 "invalid transaction config mask"
             ))
         ));
+    }
+    /// Fixed legacy, v0 and v1 transactions signed by keypairs derived from
+    /// fixed seeds, so their Ed25519 signatures (and therefore the entry
+    /// hashes) are deterministic.
+    fn golden_entry_transactions() -> Vec<VersionedTransaction> {
+        let payer = Keypair::new_from_array([1; 32]);
+        let cosigner = Keypair::new_from_array([2; 32]);
+        let recipient = Pubkey::new_from_array([3; 32]);
+        let program_id = Pubkey::new_from_array([4; 32]);
+        let blockhash = Hash::new_from_array([5; 32]);
+        let header = |num_required_signatures| MessageHeader {
+            num_required_signatures,
+            num_readonly_signed_accounts: 0,
+            num_readonly_unsigned_accounts: 1,
+        };
+        let instruction = |program_id_index, accounts| CompiledInstruction {
+            program_id_index,
+            accounts,
+            data: vec![1, 2, 3, 4],
+        };
+
+        let legacy = VersionedMessage::Legacy(solana_message::Message {
+            header: header(1),
+            account_keys: vec![payer.pubkey(), recipient, program_id],
+            recent_blockhash: blockhash,
+            instructions: vec![instruction(2, vec![0, 1])],
+        });
+        let legacy_multisig = VersionedMessage::Legacy(solana_message::Message {
+            header: header(2),
+            account_keys: vec![payer.pubkey(), cosigner.pubkey(), recipient, program_id],
+            recent_blockhash: blockhash,
+            instructions: vec![instruction(3, vec![0, 1, 2])],
+        });
+        let v0 = VersionedMessage::V0(solana_message::v0::Message {
+            header: header(2),
+            account_keys: vec![payer.pubkey(), cosigner.pubkey(), recipient, program_id],
+            recent_blockhash: blockhash,
+            instructions: vec![instruction(3, vec![0, 1, 2])],
+            address_table_lookups: vec![],
+        });
+        let v1 = VersionedMessage::V1(v1::Message {
+            header: header(1),
+            config: v1::TransactionConfig::empty(),
+            lifetime_specifier: blockhash,
+            account_keys: vec![payer.pubkey(), recipient, program_id],
+            instructions: vec![instruction(2, vec![0, 1])],
+        });
+        let v1_with_config = VersionedMessage::V1(v1::Message {
+            header: header(2),
+            config: v1::TransactionConfig {
+                priority_fee: Some(5_000),
+                compute_unit_limit: Some(200_000),
+                loaded_accounts_data_size_limit: Some(64 * 1024),
+                heap_size: Some(64 * 1024),
+            },
+            lifetime_specifier: blockhash,
+            account_keys: vec![payer.pubkey(), cosigner.pubkey(), recipient, program_id],
+            instructions: vec![instruction(3, vec![0, 1, 2])],
+        });
+
+        vec![
+            VersionedTransaction::try_new(legacy, &[&payer]).unwrap(),
+            VersionedTransaction::try_new(legacy_multisig, &[&payer, &cosigner]).unwrap(),
+            VersionedTransaction::try_new(v0, &[&payer, &cosigner]).unwrap(),
+            VersionedTransaction::try_new(v1, &[&payer]).unwrap(),
+            VersionedTransaction::try_new(v1_with_config, &[&payer, &cosigner]).unwrap(),
+        ]
+    }
+
+    /// Golden entry hashes for legacy, v0 and v1 transactions. The expected
+    /// values were computed on upstream agave 2fc91b69f3 with crates.io
+    /// SDKs, so this pins legacy, v0 and v1 entry hashing across SDK changes.
+    #[test]
+    fn test_golden_entry_hashes() {
+        let transactions = golden_entry_transactions();
+        let start_hash = Hash::new_from_array([6; 32]);
+
+        let per_transaction: Vec<String> = transactions
+            .iter()
+            .map(|tx| hash_transactions(std::slice::from_ref(tx)).to_string())
+            .collect();
+        let all = hash_transactions(&transactions).to_string();
+        let entry_hash = next_hash(&start_hash, 7, &transactions).to_string();
+        let entry = next_versioned_entry(&start_hash, 7, transactions);
+
+        assert_eq!(
+            per_transaction,
+            [
+                "FZajykeRTeC9hxX5iM26Yds7KYRxAk6N1ZHLmqiDD4Vf",
+                "Wq1Zo2GNwLMYGv1UZsZnVTo36iKCZRvQ27Vmr6ZPREC",
+                "iyfx8VnWnwkUtW5YQZ8v3kXyATALhxeim1vm3KSxpdY",
+                "J6ADkr2wxaFEsqaxFFUnzK2Bgpj7wLzk54tCNnndAMp3",
+                "DJhkgwUkWHkFLmhCAizvSV4iMfXCGQweUg7cSgwRLa84",
+            ]
+        );
+        assert_eq!(all, "B3wye3swiAAxFnAJU5oaQgF8VQS3FxdY52wKWqhw4yZW");
+        assert_eq!(entry_hash, "9tkKduDxvc48FQfbE7LtvdqDgmDC2uQPfA9ZJSXwjyxo");
+        assert_eq!(entry.hash.to_string(), entry_hash);
+        assert!(entry.verify(&start_hash));
+    }
+
+    /// A v2 transaction (SIMD-0759) commits to its entry by the signature
+    /// bytes of each typed signature, without its scheme, bump or public key.
+    #[test]
+    fn test_typed_signature_leaves() {
+        let scheme = SignatureScheme::MlDsa44;
+        let ed25519 = Signature::from([1; 64]);
+        let typed_signature = vec![4; scheme.signature_len()];
+        let typed_data = [
+            vec![2; scheme.bump_len()],
+            vec![3; scheme.public_key_len()],
+            typed_signature.clone(),
+        ]
+        .concat();
+        let mut signatures = TypedSignatures::new();
+        signatures.push_ed25519(&ed25519);
+        signatures.push(TypedSignature::new(scheme, &typed_data).unwrap());
+        let transaction = VersionedTransaction {
+            signatures,
+            message: VersionedMessage::V2(v1::Message {
+                header: MessageHeader {
+                    num_required_signatures: 2,
+                    num_readonly_signed_accounts: 0,
+                    num_readonly_unsigned_accounts: 1,
+                },
+                config: v1::TransactionConfig::empty(),
+                lifetime_specifier: Hash::new_unique(),
+                account_keys: vec![
+                    Pubkey::new_unique(),
+                    Pubkey::new_unique(),
+                    Pubkey::new_unique(),
+                ],
+                instructions: vec![CompiledInstruction::new_from_raw_parts(2, vec![], vec![0])],
+            }),
+        };
+
+        let start_hash = Hash::new_unique();
+        let entry = next_versioned_entry(&start_hash, 1, vec![transaction.clone()]);
+        let expected_leaves = [ed25519.as_ref().to_vec(), typed_signature];
+        let entry_data = EntryVerificationData::from(&entry);
+        assert_eq!(
+            entry_data.signatures,
+            expected_leaves.map(SignatureLeaf::from_vec)
+        );
+        assert!(entry.verify(&start_hash));
+
+        // An entry parsed from bytes commits to the same leaves.
+        let view = UnsanitizedTransactionView::try_new_unsanitized(Bytes::from(
+            wincode::serialize(&transaction).unwrap(),
+        ))
+        .unwrap();
+        let entry_view = EntryView {
+            num_hashes: entry.num_hashes,
+            hash: entry.hash,
+            transactions: vec![view],
+        };
+        assert_eq!(EntryVerificationData::from(&entry_view), entry_data);
     }
 }

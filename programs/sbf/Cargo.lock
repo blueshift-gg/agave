@@ -360,8 +360,7 @@ dependencies = [
 [[package]]
 name = "agave-transaction-view"
 version = "10.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22fa8b40a3761cd849cfe800c59f6413cbb22dcaf506bf3495f6f67acd3a125f"
+source = "git+https://github.com/blueshift-gg/agave-sdk?rev=2f4398176431d07fdf06a28314214d47fbbc8df4#2f4398176431d07fdf06a28314214d47fbbc8df4"
 dependencies = [
  "solana-hash",
  "solana-message",
@@ -372,6 +371,7 @@ dependencies = [
  "solana-signature",
  "solana-svm-transaction",
  "solana-transaction",
+ "solana-typed-signature",
 ]
 
 [[package]]
@@ -2332,6 +2332,17 @@ name = "find-msvc-tools"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
+
+[[package]]
+name = "fips204"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b675bfcea7ac5503b568793bca3738d270e360390be5627b3798e1b31ce17a9"
+dependencies = [
+ "rand_core 0.6.4",
+ "sha3",
+ "zeroize",
+]
 
 [[package]]
 name = "five8"
@@ -5479,12 +5490,13 @@ checksum = "5f179d4e11094a893b82fff208f74d448a7512f99f5a0acbd5c679b705f83ed9"
 
 [[package]]
 name = "sha3"
-version = "0.10.8"
+version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75872d278a8f37ef87fa0ddbda7802605cb18344497949862c0d4dcb291eba60"
+checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
 dependencies = [
  "digest 0.10.7",
  "keccak 0.1.6",
+ "zeroize",
 ]
 
 [[package]]
@@ -6131,6 +6143,7 @@ dependencies = [
  "solana-system-interface",
  "solana-transaction",
  "solana-transaction-status-client-types",
+ "solana-typed-signature",
  "solana-vote-interface",
  "solana-vote-program",
  "spl-memo-interface",
@@ -7207,8 +7220,7 @@ dependencies = [
 [[package]]
 name = "solana-message"
 version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e850dc12128011de32eaee7628faf59d94d6366ffa25a986714d8449eed65ac5"
+source = "git+https://github.com/blueshift-gg/solana-sdk?rev=c9ca8a618f325a89ac49b70228d1d3b042f53732#c9ca8a618f325a89ac49b70228d1d3b042f53732"
 dependencies = [
  "blake3",
  "serde",
@@ -7372,6 +7384,7 @@ dependencies = [
  "solana-system-transaction",
  "solana-time-utils",
  "solana-transaction",
+ "solana-typed-signature",
  "solana-vote-program",
  "wincode",
 ]
@@ -7983,6 +7996,7 @@ dependencies = [
  "solana-transaction",
  "solana-transaction-context",
  "solana-transaction-error",
+ "solana-typed-signature",
  "wincode",
 ]
 
@@ -8946,6 +8960,8 @@ version = "3.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ea8b3e375e6191ceafca9ca916c395d445caa9c42f13d83d8ee0419944896b0"
 dependencies = [
+ "bytemuck",
+ "bytemuck_derive",
  "five8",
  "serde",
  "serde-big-array",
@@ -9246,15 +9262,14 @@ dependencies = [
 [[package]]
 name = "solana-svm-transaction"
 version = "8.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd7d666492c0930df25d2def2be8e84a5fcd7a65b5ec36f4247f6add6b71ef8b"
+source = "git+https://github.com/blueshift-gg/solana-sdk?rev=c9ca8a618f325a89ac49b70228d1d3b042f53732#c9ca8a618f325a89ac49b70228d1d3b042f53732"
 dependencies = [
  "solana-hash",
  "solana-message",
  "solana-pubkey 4.4.0",
  "solana-sdk-ids",
- "solana-signature",
  "solana-transaction",
+ "solana-typed-signature",
 ]
 
 [[package]]
@@ -9511,8 +9526,7 @@ dependencies = [
 [[package]]
 name = "solana-transaction"
 version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "374eb9cc515ba9928405a6e409dc3c7b2d88030f2ed1bd3226bc9b86b9357369"
+source = "git+https://github.com/blueshift-gg/solana-sdk?rev=c9ca8a618f325a89ac49b70228d1d3b042f53732#c9ca8a618f325a89ac49b70228d1d3b042f53732"
 dependencies = [
  "serde",
  "serde_derive",
@@ -9527,6 +9541,7 @@ dependencies = [
  "solana-signature",
  "solana-signer",
  "solana-transaction-error",
+ "solana-typed-signature",
  "wincode",
 ]
 
@@ -9669,6 +9684,21 @@ dependencies = [
  "solana-transaction-error",
  "thiserror 2.0.21",
  "wincode",
+]
+
+[[package]]
+name = "solana-typed-signature"
+version = "0.1.0"
+source = "git+https://github.com/blueshift-gg/solana-sdk?rev=c9ca8a618f325a89ac49b70228d1d3b042f53732#c9ca8a618f325a89ac49b70228d1d3b042f53732"
+dependencies = [
+ "bs58",
+ "bytemuck",
+ "fips204",
+ "solana-address 2.9.1",
+ "solana-sdk-ids",
+ "solana-sha256-hasher",
+ "solana-signature",
+ "solana-signer",
 ]
 
 [[package]]

@@ -294,8 +294,8 @@ impl From<VersionedTransaction> for generated::Transaction {
         Self {
             signatures: value
                 .signatures
-                .into_iter()
-                .map(|signature| <Signature as AsRef<[u8]>>::as_ref(&signature).into())
+                .iter()
+                .map(|signature| signature.signature().into())
                 .collect(),
             message: Some(value.message.into()),
         }
@@ -309,8 +309,9 @@ impl From<generated::Transaction> for VersionedTransaction {
                 .signatures
                 .into_iter()
                 .map(Signature::try_from)
-                .collect::<Result<_, _>>()
-                .unwrap(),
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+                .into(),
             message: value.message.expect("message is required").into(),
         }
     }
@@ -410,7 +411,8 @@ impl From<VersionedMessage> for generated::Message {
         match message {
             VersionedMessage::Legacy(message) => Self::from(message),
             VersionedMessage::V0(message) => Self::from(message),
-            VersionedMessage::V1(message) => Self::from(message),
+            // v2 transactions (SIMD-0759) are not enabled.
+            VersionedMessage::V1(message) | VersionedMessage::V2(message) => Self::from(message),
         }
     }
 }

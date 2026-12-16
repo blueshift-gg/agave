@@ -10,7 +10,8 @@ pub fn versioned_transaction_from_proto(value: &ProtoSanitizedTransaction) -> Ve
         .signatures
         .iter()
         .map(|signature| Signature::try_from(signature.as_slice()).unwrap())
-        .collect();
+        .collect::<Vec<_>>()
+        .into();
 
     VersionedTransaction {
         signatures,
