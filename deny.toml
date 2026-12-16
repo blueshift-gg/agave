@@ -3,3 +3,9 @@ deny = [
     { crate = "solana-sdk", reason = "Deprecated; use the standalone Solana crates instead" },
 ]
 multiple-versions = "allow"
+
+[sources]
+allow-git = [
+    "https://github.com/blueshift-gg/solana-sdk",
+    "https://github.com/blueshift-gg/agave-sdk",
+]
