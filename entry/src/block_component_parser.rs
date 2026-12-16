@@ -113,6 +113,15 @@ pub fn parse<B: Into<Bytes>>(bytes: B) -> Result<ParsedBlockComponent, ParseErro
                         tx_index,
                         error,
                     })?;
+            // v2 transactions (SIMD-0759) are not enabled. They failed to parse
+            // before transaction-view supported them, so they still do.
+            if view.has_typed_signatures() {
+                return Err(ParseError::Transaction {
+                    entry_index,
+                    tx_index,
+                    error: TransactionViewError::ParseError,
+                });
+            }
             offset += consumed_len;
             transactions.push(view);
         }
@@ -205,6 +214,7 @@ mod tests {
         agave_votor_messages::consensus_message::BlockId,
         solana_keypair::Keypair,
         solana_pubkey::Pubkey,
+        solana_signer::Signer,
         solana_transaction::versioned::VersionedTransaction,
         std::{assert_matches, iter::repeat_n},
         test_case::test_case,
@@ -298,6 +308,35 @@ mod tests {
     }
 
     #[test]
+    fn parse_rejects_v2_transaction() {
+        // v2 transactions (SIMD-0759) are not enabled. They failed to parse
+        // before transaction-view supported them, so they still do.
+        let payer = Keypair::new();
+        let message = solana_message::v1::Message::try_compile_with_config(
+            &payer.pubkey(),
+            &[],
+            Hash::default(),
+            solana_message::v1::TransactionConfig::empty(),
+        )
+        .unwrap();
+        let v2_transaction =
+            VersionedTransaction::try_new(solana_message::VersionedMessage::V2(message), &[&payer])
+                .unwrap();
+        let entry = entry_with_transactions(1, vec![transfer_transaction(1), v2_transaction]);
+        let component = BlockComponent::new_entry_batch(vec![entry]).unwrap();
+        let bytes = wincode::serialize(&component).unwrap();
+
+        assert_matches!(
+            parse(bytes),
+            Err(ParseError::Transaction {
+                entry_index: 0,
+                tx_index: 1,
+                error: TransactionViewError::ParseError,
+            })
+        );
+    }
+
+    #[test]
     fn parsed_transaction_view_exposes_same_signature_as_source_transaction() {
         let source_transaction = transfer_transaction(1);
         let source_entry = entry_with_transactions(1, vec![source_transaction.clone()]);
@@ -307,8 +346,10 @@ mod tests {
         assert_eq!(parsed_entry_views.len(), 1);
         assert_eq!(parsed_entry_views[0].transactions.len(), 1);
         assert_eq!(
-            parsed_entry_views[0].transactions[0].signatures(),
-            source_transaction.signatures.as_slice()
+            parsed_entry_views[0].transactions[0]
+                .signatures()
+                .collect::<Vec<_>>(),
+            source_transaction.signatures.iter().collect::<Vec<_>>()
         );
     }
 
@@ -329,12 +370,18 @@ mod tests {
         let parsed_transaction_views = &parsed_entry_views[0].transactions;
         assert_eq!(parsed_transaction_views.len(), 2);
         assert_eq!(
-            parsed_transaction_views[0].signatures(),
-            first_source_transaction.signatures.as_slice()
+            parsed_transaction_views[0].signatures().collect::<Vec<_>>(),
+            first_source_transaction
+                .signatures
+                .iter()
+                .collect::<Vec<_>>()
         );
         assert_eq!(
-            parsed_transaction_views[1].signatures(),
-            second_source_transaction.signatures.as_slice()
+            parsed_transaction_views[1].signatures().collect::<Vec<_>>(),
+            second_source_transaction
+                .signatures
+                .iter()
+                .collect::<Vec<_>>()
         );
     }
 

@@ -119,7 +119,6 @@ impl RuntimeTransaction<SanitizedTransaction> {
         let sanitized_transaction = SanitizedTransaction::try_new(
             statically_loaded_runtime_tx.transaction,
             hash,
-            false,
             address_loader,
             reserved_account_keys,
         )?;
@@ -379,7 +378,7 @@ mod tests {
         accounts.push(1);
         let instr = CompiledInstruction::new_from_raw_parts(2, Vec::new(), accounts.clone());
         let transaction = VersionedTransaction {
-            signatures: vec![Signature::default(); 1],
+            signatures: vec![Signature::default(); 1].into(),
             message: VersionedMessage::Legacy(solana_message::Message {
                 header,
                 account_keys: account_keys.clone(),
@@ -399,7 +398,7 @@ mod tests {
         accounts.push(2);
         let instr = CompiledInstruction::new_from_raw_parts(2, Vec::new(), accounts.clone());
         let transaction = VersionedTransaction {
-            signatures: vec![Signature::default(); 1],
+            signatures: vec![Signature::default(); 1].into(),
             message: VersionedMessage::Legacy(solana_message::Message {
                 header,
                 account_keys,

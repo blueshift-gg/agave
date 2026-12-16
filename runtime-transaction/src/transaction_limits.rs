@@ -138,7 +138,7 @@ fn validate_transaction_count_limits(
         TransactionVersion::Number(1) => (Some(MAX_V1_SIGNATURES), Some(MAX_V1_ACCOUNTS)),
         TransactionVersion::Number(_) => return Err(TransactionError::SanitizeFailure),
     };
-    if max_signatures.is_some_and(|max| transaction.signatures().len() > max)
+    if max_signatures.is_some_and(|max| transaction.signatures_iter().count() > max)
         || max_accounts.is_some_and(|max| transaction.static_account_keys().len() > max)
         || transaction.num_instructions() > MAX_INSTRUCTION_TRACE_LENGTH
     {
@@ -234,9 +234,16 @@ mod tests {
                 instructions,
                 config: v1::TransactionConfig::default(),
             }),
+            TransactionVersion::V2 => VersionedMessage::V2(v1::Message {
+                header,
+                account_keys,
+                lifetime_specifier: Hash::default(),
+                instructions,
+                config: v1::TransactionConfig::default(),
+            }),
         };
         VersionedTransaction {
-            signatures: vec![Signature::default()],
+            signatures: vec![Signature::default()].into(),
             message,
         }
     }
@@ -273,7 +280,9 @@ mod tests {
                     message.account_keys[1] = message.account_keys[0]
                 }
                 VersionedMessage::V0(message) => message.account_keys[1] = message.account_keys[0],
-                VersionedMessage::V1(message) => message.account_keys[1] = message.account_keys[0],
+                VersionedMessage::V1(message) | VersionedMessage::V2(message) => {
+                    message.account_keys[1] = message.account_keys[0]
+                }
             }
 
             let bytes = wincode::serialize(&tx).unwrap();
@@ -387,6 +396,7 @@ mod tests {
                     | TransactionVersion::V1 => {
                         assert_view_constructors(&wincode::serialize(&tx).unwrap(), valid);
                     }
+                    TransactionVersion::V2 => unreachable!(),
                 }
                 assert_sdk_constructor(tx, valid);
             }
@@ -400,7 +410,7 @@ mod tests {
         };
         message.header.num_required_signatures = signatures;
         message.account_keys = (0..accounts).map(|_| Pubkey::new_unique()).collect();
-        tx.signatures = vec![Signature::default(); usize::from(signatures)];
+        tx.signatures = vec![Signature::default(); usize::from(signatures)].into();
         tx
     }
 
@@ -632,5 +642,14 @@ mod tests {
             validate_account_locks(account_keys, DEFAULT_TX_ACCOUNT_LOCKS),
             Err(TransactionError::AccountLoadedTwice)
         );
+    }
+
+    #[test]
+    fn test_v2_rejected_by_constructors() {
+        // v2 transactions (SIMD-0759) parse and sanitize, but are not enabled.
+        let tx = transaction(TransactionVersion::V2, vec![]);
+        let bytes = wincode::serialize(&tx).unwrap();
+        assert_view_constructors(&bytes, false);
+        assert_sdk_constructor(tx, false);
     }
 }

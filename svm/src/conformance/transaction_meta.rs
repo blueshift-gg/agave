@@ -55,6 +55,8 @@ impl TryFrom<(&SanitizedMessage, &FeatureSet)> for TransactionConfiguration {
                         .min(MAX_COMPUTE_UNIT_LIMIT),
                 })
             }
+            // v2 transactions (SIMD-0759) are not enabled.
+            SanitizedMessage::V2(_) => Err(TransactionError::SanitizeFailure),
         }
     }
 }

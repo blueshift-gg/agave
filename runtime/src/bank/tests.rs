@@ -1932,7 +1932,9 @@ fn test_status_cache_ignores_nonce(case: NonceTestCase, separate_nonce: bool) {
         .is_some();
     assert_eq!(is_message_hash_in_status_cache, is_blockhash_transaction);
 
-    let is_signature_in_status_cache = bank.get_signature_status(tx.signature()).is_some();
+    let is_signature_in_status_cache = bank
+        .get_signature_status(tx.signature().as_ed25519().unwrap())
+        .is_some();
     assert!(is_signature_in_status_cache);
 }
 
@@ -7961,7 +7963,10 @@ fn test_collect_transaction_logs() {
     };
     let (logs, mentions) =
         Bank::collect_transaction_logs(&config, &transaction, &execution_details).unwrap();
-    assert_eq!(logs.signature, *transaction.signature());
+    assert_eq!(
+        logs.signature,
+        *transaction.signature().as_ed25519().unwrap()
+    );
     assert_eq!(logs.log_messages, vec!["transaction log"]);
     assert!(mentions.is_empty());
 

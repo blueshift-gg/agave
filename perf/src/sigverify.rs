@@ -3,7 +3,9 @@
 //! cores.
 use {
     crate::packet::{BytesPacket, PacketBatch},
-    agave_transaction_view::transaction_view::SanitizedTransactionView,
+    agave_transaction_view::{
+        transaction_version::TransactionVersion, transaction_view::SanitizedTransactionView,
+    },
     rayon::prelude::*,
 };
 
@@ -26,6 +28,10 @@ fn verify_packet(packet: &mut BytesPacket) -> bool {
     let Ok(view) = SanitizedTransactionView::try_new_sanitized(data) else {
         return false;
     };
+    // v2 transactions (SIMD-0759) are not enabled.
+    if matches!(view.version(), TransactionVersion::V2) {
+        return false;
+    }
     verify_transaction_view_signatures(&view)
 }
 
@@ -36,9 +42,8 @@ pub fn verify_transaction_view_signatures<D: AsRef<[u8]>>(
 ) -> bool {
     let message = view.message_data();
     view.signatures()
-        .iter()
         .zip(view.static_account_keys())
-        .all(|(signature, pubkey)| signature.verify(pubkey.as_ref(), message))
+        .all(|(signature, pubkey)| signature.verify(pubkey, message))
 }
 
 pub fn count_packets_in_batches(batches: &[PacketBatch]) -> usize {
@@ -118,18 +123,21 @@ mod tests {
         std::assert_matches,
     };
 
-    fn test_tx_v1() -> VersionedTransaction {
-        let payer = Keypair::new();
+    fn test_v1_message(payer: &Keypair) -> solana_message::v1::Message {
         let recipient = Pubkey::new_unique();
         let instruction = system_instruction::transfer(&payer.pubkey(), &recipient, 1);
-        let message = solana_message::v1::Message::try_compile_with_config(
+        solana_message::v1::Message::try_compile_with_config(
             &payer.pubkey(),
             &[instruction],
             Hash::new_unique(),
             solana_message::v1::TransactionConfig::empty(),
         )
-        .unwrap();
+        .unwrap()
+    }
 
+    fn test_tx_v1() -> VersionedTransaction {
+        let payer = Keypair::new();
+        let message = test_v1_message(&payer);
         VersionedTransaction::try_new(VersionedMessage::V1(message), &[&payer]).unwrap()
     }
 
@@ -471,6 +479,20 @@ mod tests {
         let mut packet = BytesPacket::from_bytes(None, wincode::serialize(&tx).unwrap());
 
         assert!(verify_packet(&mut packet));
+    }
+
+    #[test]
+    fn test_verify_packet_rejects_tx_v2() {
+        let payer = Keypair::new();
+        let message = test_v1_message(&payer);
+        let tx = VersionedTransaction::try_new(VersionedMessage::V2(message), &[&payer]).unwrap();
+        let data = wincode::serialize(&tx).unwrap();
+
+        // The signatures are valid, but v2 transactions (SIMD-0759) are not enabled.
+        let view = SanitizedTransactionView::try_new_sanitized(data.as_slice()).unwrap();
+        assert!(verify_transaction_view_signatures(&view));
+        let mut packet = BytesPacket::from_bytes(None, Bytes::from(data));
+        assert!(!verify_packet(&mut packet));
     }
 
     #[test]

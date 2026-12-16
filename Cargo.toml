@@ -513,6 +513,7 @@ solana-tpu-client-next = { path = "tpu-client-next", version = "=5.0.0-alpha.2",
 solana-transaction = "6.0.0"
 solana-transaction-context = { path = "transaction-context", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-transaction-error = "4.1.0"
+solana-typed-signature = { version = "0.1.0", default-features = false }
 solana-transaction-status = { path = "transaction-status", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-transaction-status-client-types = { path = "transaction-status-client-types", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }
 solana-turbine = { path = "turbine", version = "=5.0.0-alpha.2", features = ["agave-unstable-api"] }

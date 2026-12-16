@@ -148,7 +148,8 @@ impl From<&Entry> for EntryVerificationData {
             signatures: entry
                 .transactions
                 .iter()
-                .flat_map(|tx| tx.signatures.iter().copied())
+                .flat_map(ed25519_signatures)
+                .copied()
                 .collect(),
         }
     }
@@ -163,7 +164,7 @@ impl<D: AsRef<[u8]>> From<&EntryView<D>> for EntryVerificationData {
             signatures: entry
                 .transactions
                 .iter()
-                .flat_map(|tx| tx.signatures().iter().copied())
+                .flat_map(|tx| tx.ed25519_signatures().unwrap_or_default().iter().copied())
                 .collect(),
         }
     }
@@ -379,12 +380,19 @@ pub fn hash_signatures(signatures: &[impl AsRef<[u8]>]) -> Hash {
     }
 }
 
+/// Returns the Ed25519 signatures of `transaction`, which are the leaves that
+/// commit to it in an entry. Typed signatures (v2 transactions, SIMD-0759) are
+/// not committed to yet; v2 transactions are rejected during replay.
+fn ed25519_signatures(transaction: &VersionedTransaction) -> impl Iterator<Item = &Signature> {
+    transaction
+        .signatures
+        .iter()
+        .filter_map(|signature| signature.as_ed25519())
+}
+
 pub fn hash_transactions(transactions: &[VersionedTransaction]) -> Hash {
     // a hash of a slice of transactions only needs to hash the signatures
-    let signatures: Vec<_> = transactions
-        .iter()
-        .flat_map(|tx| tx.signatures.iter())
-        .collect();
+    let signatures: Vec<_> = transactions.iter().flat_map(ed25519_signatures).collect();
     hash_signatures(&signatures)
 }
 
@@ -417,7 +425,8 @@ pub fn next_hash(
 ) -> Hash {
     let signatures: Vec<_> = transactions
         .iter()
-        .flat_map(|tx| tx.signatures.iter().copied())
+        .flat_map(ed25519_signatures)
+        .copied()
         .collect();
     next_hash_with_signatures(start_hash, num_hashes, transactions.len(), &signatures)
 }
@@ -459,7 +468,13 @@ where
             if static_account_keys.len() < num_signers {
                 return Err(TransactionError::SanitizeFailure);
             }
-            let signatures = transaction_view.signatures().iter().copied().collect();
+            // v2 transactions (SIMD-0759) are not enabled.
+            let signatures = transaction_view
+                .ed25519_signatures()
+                .ok_or(TransactionError::SanitizeFailure)?
+                .iter()
+                .copied()
+                .collect();
             let signer_pubkeys = static_account_keys[..num_signers].iter().copied().collect();
             let verified_transaction = verify(transaction_view.clone())?;
             unverified_signatures.signatures.push(TxVerificationData {
@@ -767,7 +782,7 @@ mod tests {
 
     fn simple_v1_transaction_for_deserialization_tests() -> VersionedTransaction {
         VersionedTransaction {
-            signatures: vec![Signature::default()],
+            signatures: vec![Signature::default()].into(),
             message: VersionedMessage::V1(v1::Message {
                 header: MessageHeader {
                     num_required_signatures: 1,
@@ -940,19 +955,24 @@ mod tests {
         assert!(e0.verify(&zero, &thread_pool).status());
 
         // Clear signature of the first transaction, see that it does not verify
-        let orig_sig = e0[0].transactions[0].signatures[0];
-        e0[0].transactions[0].signatures[0] = Signature::default();
+        let orig_sig = *e0[0].transactions[0]
+            .signatures
+            .first()
+            .unwrap()
+            .as_ed25519()
+            .unwrap();
+        e0[0].transactions[0]
+            .signatures
+            .set(0, (&Signature::default()).into());
         assert!(!e0.verify(&zero, &thread_pool).status());
 
         // restore original signature
-        e0[0].transactions[0].signatures[0] = orig_sig;
+        e0[0].transactions[0].signatures.set(0, (&orig_sig).into());
         assert!(e0.verify(&zero, &thread_pool).status());
 
         // Resize signatures and see verification fails.
         let len = e0[0].transactions[0].signatures.len();
-        e0[0].transactions[0]
-            .signatures
-            .resize(len - 1, Signature::default());
+        e0[0].transactions[0].signatures.truncate(len - 1);
         assert!(!e0.verify(&zero, &thread_pool).status());
 
         // Pass an entry with no transactions

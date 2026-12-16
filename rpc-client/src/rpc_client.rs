@@ -124,7 +124,12 @@ impl SerializableTransaction for Transaction {
 }
 impl SerializableTransaction for VersionedTransaction {
     fn get_signature(&self) -> &Signature {
-        &self.signatures[0]
+        // v2 transactions (SIMD-0759), whose first signature may not be
+        // Ed25519, are not supported by RPC yet.
+        self.signatures
+            .first()
+            .and_then(|signature| signature.as_ed25519())
+            .expect("transaction must have an Ed25519 first signature")
     }
     fn get_recent_blockhash(&self) -> &Hash {
         self.message.recent_blockhash()
@@ -5473,7 +5478,7 @@ mod tests {
         .unwrap();
 
         let signature = rpc_client.send_transaction(&tx);
-        assert_eq!(signature.unwrap(), tx.signatures[0]);
+        assert_eq!(signature.unwrap(), *tx.get_signature());
 
         let rpc_client = RpcClient::new_mock("fails".to_string());
 

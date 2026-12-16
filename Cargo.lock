@@ -7626,6 +7626,7 @@ dependencies = [
  "solana-transaction",
  "solana-transaction-context",
  "solana-transaction-status-client-types",
+ "solana-typed-signature",
  "solana-vote-interface",
  "solana-vote-program",
  "spl-memo-interface",
@@ -9343,6 +9344,7 @@ dependencies = [
  "solana-system-transaction",
  "solana-time-utils",
  "solana-transaction",
+ "solana-typed-signature",
  "solana-vote-program",
  "test-case",
  "tikv-jemallocator",
@@ -10176,6 +10178,7 @@ dependencies = [
  "solana-transaction",
  "solana-transaction-context",
  "solana-transaction-error",
+ "solana-typed-signature",
  "test-case",
  "wincode",
 ]

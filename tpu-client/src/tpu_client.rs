@@ -10,7 +10,7 @@ use {
             ConnectionCache, ConnectionManager, ConnectionPool, NewConnectionConfig,
         },
     },
-    solana_rpc_client::rpc_client::RpcClient,
+    solana_rpc_client::rpc_client::{RpcClient, SerializableTransaction},
     solana_signature::Signature,
     solana_transaction::{Transaction, versioned::VersionedTransaction},
     solana_transaction_error::{TransportError, TransportResult},
@@ -256,7 +256,7 @@ where
         let wire_transaction =
             wincode::serialize(&transaction).expect("serialize Transaction in send_batch");
         self.send_wire_transaction(wire_transaction);
-        Ok(transaction.signatures[0])
+        Ok(*transaction.get_signature())
     }
 
     fn async_send_versioned_transaction_batch(

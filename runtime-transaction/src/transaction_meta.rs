@@ -108,6 +108,8 @@ impl VersionedTransactionConfiguration {
     ) -> Result<Self, TransactionError> {
         match message {
             SanitizedMessage::V1(message) => Ok(Self::from_v1_config(&message.message.config)),
+            // v2 transactions (SIMD-0759) are not enabled.
+            SanitizedMessage::V2(_) => Err(TransactionError::SanitizeFailure),
             SanitizedMessage::Legacy(_) | SanitizedMessage::V0(_) => {
                 Self::try_from_legacy_and_v0_instructions(
                     SVMStaticMessage::program_instructions_iter(message),
@@ -121,6 +123,8 @@ impl VersionedTransactionConfiguration {
     ) -> Result<Self, TransactionError> {
         match &message.message {
             VersionedMessage::V1(message) => Ok(Self::from_v1_config(&message.config)),
+            // v2 transactions (SIMD-0759) are not enabled.
+            VersionedMessage::V2(_) => Err(TransactionError::SanitizeFailure),
             VersionedMessage::Legacy(_) | VersionedMessage::V0(_) => {
                 Self::try_from_legacy_and_v0_instructions(
                     message

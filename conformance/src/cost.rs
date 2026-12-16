@@ -42,7 +42,7 @@ fn runtime_transaction_from_proto(
     }
 
     let versioned_tx = VersionedTransaction {
-        signatures,
+        signatures: signatures.into(),
         message,
     };
 

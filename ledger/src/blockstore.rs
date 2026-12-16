@@ -5120,7 +5120,11 @@ impl Blockstore {
     ) -> Result<Vec<VersionedTransactionWithStatusMeta>> {
         iterator
             .map(|transaction| {
-                let signature = transaction.signatures[0];
+                let signature = *transaction
+                    .signatures
+                    .first()
+                    .and_then(|signature| signature.as_ed25519())
+                    .expect("transaction must have an Ed25519 first signature");
                 Ok(VersionedTransactionWithStatusMeta {
                     transaction,
                     meta: self
@@ -5408,7 +5412,13 @@ impl Blockstore {
                 }
                 (index, transaction)
             })
-            .find(|(_, transaction)| transaction.signatures[0] == signature)
+            .find(|(_, transaction)| {
+                transaction
+                    .signatures
+                    .first()
+                    .and_then(|first| first.as_ed25519())
+                    == Some(&signature)
+            })
             .map(|(index, transaction)| (transaction, index as u32)))
     }
 
@@ -5456,8 +5466,8 @@ impl Blockstore {
                 transaction_with_meta
                     .transaction
                     .signatures
-                    .into_iter()
-                    .next()
+                    .first()
+                    .and_then(|signature| signature.as_ed25519().copied())
             })
             .collect())
     }

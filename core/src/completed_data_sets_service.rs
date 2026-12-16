@@ -236,7 +236,10 @@ impl CompletedDataSetsService {
 
         for entry in entries {
             for tx in &entry.transactions {
-                let Some(signature) = tx.signatures.first() else {
+                // v2 transactions (SIMD-0759), whose first signature may not be
+                // Ed25519, are not enabled.
+                let Some(signature) = tx.signatures.first().and_then(|first| first.as_ed25519())
+                else {
                     continue;
                 };
 
@@ -282,7 +285,7 @@ impl CompletedDataSetsService {
             .flat_map(|e| {
                 e.transactions
                     .into_iter()
-                    .filter_map(|mut t| t.signatures.drain(..).next())
+                    .filter_map(|t| t.signatures.first().and_then(|s| s.as_ed25519().copied()))
             })
             .collect::<Vec<Signature>>()
     }
@@ -470,7 +473,7 @@ pub mod test {
             Vec::new(),
         ));
         let unsigned_tx = VersionedTransaction {
-            signatures: vec![],
+            signatures: vec![].into(),
             message: VersionedMessage::Legacy(Message::new(&[], None)),
         };
         let entries = vec![
@@ -497,13 +500,24 @@ pub mod test {
             notifications[0].completed_data_set_ending_shred_index_exclusive,
             9
         );
-        assert_eq!(notifications[0].signature, legacy_vote_tx.signatures[0]);
+        assert_eq!(
+            notifications[0].signature,
+            *legacy_vote_tx
+                .signatures
+                .first()
+                .unwrap()
+                .as_ed25519()
+                .unwrap()
+        );
         assert_eq!(notifications[1].completed_data_set_starting_shred_index, 7);
         assert_eq!(
             notifications[1].completed_data_set_ending_shred_index_exclusive,
             9
         );
-        assert_eq!(notifications[1].signature, legacy_tx.signatures[0]);
+        assert_eq!(
+            notifications[1].signature,
+            *legacy_tx.signatures.first().unwrap().as_ed25519().unwrap()
+        );
         assert!(
             notifications
                 .iter()
